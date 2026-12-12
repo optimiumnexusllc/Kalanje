@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { adminDb, schema } from '../db/index.js';
 import { parse } from '../lib/validate.js';
 import { notFound } from '../lib/errors.js';
@@ -26,7 +26,12 @@ publicRouter.get('/schools/:slug', async (req, res) => {
 publicRouter.get('/tls-allowed', async (req, res) => {
   const domain = String(req.query.domain ?? '').toLowerCase();
   const base = (process.env.DOMAIN ?? 'kalanje.com').toLowerCase();
-  if (!domain.endsWith(`.${base}`)) return res.status(404).end();
+  if (!domain.endsWith(`.${base}`)) {
+    // Domaine personnalisé d'un établissement : certificat émis seulement après vérification DNS
+    const [d] = await adminDb.select({ id: schema.customDomains.id }).from(schema.customDomains)
+      .where(and(eq(schema.customDomains.domain, domain), isNotNull(schema.customDomains.verifiedAt)));
+    return res.status(d ? 200 : 404).end();
+  }
   const sub = domain.slice(0, -(base.length + 1));
   if (['www', 'admin', 'parents', 'api', 'app'].includes(sub)) return res.status(200).end();
   if (!/^[a-z0-9-]{3,40}$/.test(sub)) return res.status(404).end();

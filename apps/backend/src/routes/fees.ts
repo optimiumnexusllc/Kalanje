@@ -9,6 +9,7 @@ import { assertStudentAccess, guardiansOf, schoolScope } from '../lib/access.js'
 import { notify } from '../lib/notify.js';
 import { audit } from '../lib/audit.js';
 import { money, receiptPdf, sendPdf } from '../lib/pdf.js';
+import { documentBranding } from '../lib/branding.js';
 import { config } from '../config.js';
 
 const { feeItems, payments, students, classes, academicYears, schools } = schema;
@@ -45,6 +46,16 @@ export async function studentBalance(studentId: string) {
 
 const zFee = z.object({ yearId: zId, classId: zId.nullable().optional(), label: z.string().min(2), amount: z.number().int().positive(), dueDate: zDate });
 
+/** L'année et la classe d'un frais doivent appartenir à l'établissement (et la classe à cette année). */
+async function assertFeeTargets(sid: string, yearId: string, classId: string | null | undefined) {
+  const [y] = await db.select({ id: academicYears.id }).from(academicYears).where(and(eq(academicYears.id, yearId), eq(academicYears.schoolId, sid)));
+  if (!y) throw badRequest('Année scolaire étrangère à l’établissement');
+  if (classId) {
+    const [c] = await db.select({ id: classes.id }).from(classes).where(and(eq(classes.id, classId), eq(classes.schoolId, sid), eq(classes.yearId, yearId)));
+    if (!c) throw badRequest('Classe étrangère à l’établissement ou à cette année');
+  }
+}
+
 feesRouter.get('/fees/items', requireRole(...ADMINS), async (req, res) => {
   const sid = schoolScope(req);
   const rows = await db.select({ f: feeItems, c: classes.name }).from(feeItems).leftJoin(classes, eq(classes.id, feeItems.classId))
@@ -53,15 +64,21 @@ feesRouter.get('/fees/items', requireRole(...ADMINS), async (req, res) => {
 });
 
 feesRouter.post('/fees/items', requireRole(...ADMINS), async (req, res) => {
-  const [f] = await db.insert(feeItems).values({ ...parse(zFee, req.body), schoolId: schoolScope(req) }).returning();
+  const body = parse(zFee, req.body);
+  await assertFeeTargets(schoolScope(req), body.yearId, body.classId);
+  const [f] = await db.insert(feeItems).values({ ...body, schoolId: schoolScope(req) }).returning();
   await audit(req, { action: 'CREATE', entity: 'fee_item', entityId: f.id, after: f });
   res.status(201).json(f);
 });
 
 feesRouter.patch('/fees/items/:id', requireRole(...ADMINS), async (req, res) => {
-  const [f] = await db.update(feeItems).set(parse(zFee.partial(), req.body))
-    .where(and(eq(feeItems.id, parse(zId, req.params.id)), eq(feeItems.schoolId, schoolScope(req)))).returning();
-  if (!f) throw notFound();
+  const sid = schoolScope(req);
+  const [cur] = await db.select().from(feeItems).where(and(eq(feeItems.id, parse(zId, req.params.id)), eq(feeItems.schoolId, sid)));
+  if (!cur) throw notFound();
+  const body = parse(zFee.partial(), req.body);
+  await assertFeeTargets(sid, body.yearId ?? cur.yearId, body.classId !== undefined ? body.classId : cur.classId);
+  const [f] = await db.update(feeItems).set(body).where(eq(feeItems.id, cur.id)).returning();
+  await audit(req, { action: 'UPDATE', entity: 'fee_item', entityId: f.id, before: cur, after: f });
   res.json(f);
 });
 
@@ -109,9 +126,17 @@ feesRouter.post('/payments', requireRole(...ADMINS), async (req, res) => {
   }), req.body);
   const st = await assertStudentAccess(me(req), body.studentId);
   if (st.schoolId !== sid) throw badRequest('Élève d’un autre établissement');
+  if (body.feeItemId) {
+    // Le frais doit concerner cet élève : même établissement, et classe de l'élève ou toutes les classes
+    const [fee] = await db.select().from(feeItems).where(and(eq(feeItems.id, body.feeItemId), eq(feeItems.schoolId, sid)));
+    if (!fee || (fee.classId && fee.classId !== st.classId)) throw badRequest('Ce frais ne concerne pas cet élève');
+  }
+  // Numérotation sérialisée par établissement et par nœud (verrou levé à la fin de la transaction)
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt:${sid}`}))`);
   // Préfixe du nœud : deux instances hors connexion ne peuvent pas produire le même numéro de reçu
   const prefix = config.nodeId === 'central' ? 'C' : config.nodeId.replace(/-/g, '').slice(0, 4).toUpperCase();
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(payments).where(and(eq(payments.schoolId, sid), sql`${payments.receiptNumber} LIKE ${`R%-${prefix}-%`}`));
+  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(nullif(split_part(${payments.receiptNumber}, '-', 3), '')::int), 0)` }).from(payments)
+    .where(and(eq(payments.schoolId, sid), sql`${payments.receiptNumber} ~ ${`^R[0-9]{4}-${prefix}-[0-9]+$`}`));
   const receiptNumber = `R${new Date().getFullYear()}-${prefix}-${String(n + 1).padStart(6, '0')}`;
   const [p] = await db.insert(payments).values({ ...body, schoolId: sid, receiptNumber, recordedBy: me(req).id }).returning();
   const bal = await studentBalance(st.id);
@@ -132,7 +157,9 @@ feesRouter.get('/payments/:id/receipt.pdf', async (req, res) => {
   const [fee] = p.feeItemId ? await db.select().from(feeItems).where(eq(feeItems.id, p.feeItemId)) : [];
   const bal = await studentBalance(st.id);
   const methods = { ESPECES: 'Espèces', MOBILE_MONEY: 'Mobile money', VIREMENT: 'Virement', AUTRE: 'Autre' };
+  const brand = await documentBranding(p.schoolId);
   sendPdf(res, `recu-${p.receiptNumber}.pdf`, (doc) => receiptPdf(doc, {
+    brand,
     school, receiptNumber: p.receiptNumber, paidAt: p.paidAt, studentName: `${st.lastName} ${st.firstName}`, matricule: st.matricule,
     className: cls?.name ?? '—', label: fee?.label ?? 'Acompte sur frais de scolarité', amount: p.amount, method: methods[p.method] + (p.operator ? ` (${p.operator.replace('_', ' ').toLowerCase()})` : ''),
     reference: p.reference, currency: school.settings.currency, balance: bal.balance,

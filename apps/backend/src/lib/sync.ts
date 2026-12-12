@@ -15,6 +15,7 @@ export const SYNC_TABLES = [
   'schools', 'users', 'academic_years', 'periods', 'classes', 'subjects', 'class_subjects', 'students', 'guardianships',
   'assessments', 'grades', 'report_comments', 'homework', 'resources', 'files', 'timetable_slots', 'attendance',
   'announcements', 'announcement_reads', 'conversations', 'messages', 'notifications', 'fee_items', 'payments', 'audit_logs',
+  'brandings', 'brand_assets', 'custom_domains',
 ] as const;
 const ALLOWED = new Set<string>(SYNC_TABLES);
 
@@ -59,7 +60,8 @@ export async function collectForNode(pool: pg.Pool, node: { id: string; schoolId
     SELECT * FROM sync_log l
     WHERE l.seq > $1 AND l.origin <> $2 AND (
       l.school_id = $3
-      OR (l.table_name = 'users' AND l.pk IN (
+      OR (l.table_name IN ('brandings', 'brand_assets') AND l.school_id IS NULL)
+      OR (l.table_name = 'users' AND l.row->>'role' = 'PARENT' AND l.pk IN (
         SELECT g.parent_id::text FROM guardianships g JOIN students s ON s.id = g.student_id WHERE s.school_id = $3))
     )
     ORDER BY l.seq LIMIT $4`, [afterSeq, node.id, node.schoolId, limit]);
@@ -68,7 +70,7 @@ export async function collectForNode(pool: pg.Pool, node: { id: string; schoolId
   const parentIds = [...new Set(changes.filter((c) => c.tableName === 'guardianships' && c.row).map((c) => String(c.row!.parent_id)))]
     .filter((id) => !changes.some((c) => c.tableName === 'users' && c.pk === id));
   if (parentIds.length) {
-    const u = await pool.query(`SELECT DISTINCT ON (pk) * FROM sync_log WHERE table_name = 'users' AND pk = ANY($1) ORDER BY pk, seq DESC`, [parentIds]);
+    const u = await pool.query(`SELECT * FROM (SELECT DISTINCT ON (pk) * FROM sync_log WHERE table_name = 'users' AND pk = ANY($1) ORDER BY pk, seq DESC) u WHERE u.row->>'role' = 'PARENT'`, [parentIds]);
     changes.unshift(...u.rows.map((x) => ({ ...toChange(x), seq: 0 })));
   }
   const last = r.rows.length ? Number(r.rows[r.rows.length - 1].seq) : afterSeq;
@@ -92,7 +94,7 @@ export async function applyChanges(pool: pg.Pool, changes: Change[]) {
     await client.query('BEGIN');
     await client.query("SET LOCAL session_replication_role = 'replica'");
     for (const c of changes) {
-      if (!ALLOWED.has(c.tableName) || !/^[0-9a-f-]{36}$/i.test(c.pk) || (c.op !== 'U' && c.op !== 'D')) {
+      if (!ALLOWED.has(c.tableName) || !/^[0-9a-f-]{36}$/i.test(c.pk) || (c.op !== 'U' && c.op !== 'D') || (c.op === 'U' && (!c.row || c.row.id !== c.pk))) {
         out.skipped++;
         continue;
       }

@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { authenticate, dbContext } from './middleware/auth.js';
@@ -17,6 +17,9 @@ import { parentRouter } from './routes/parent.js';
 import { adminRouter } from './routes/admin.js';
 import { publicRouter } from './routes/public.js';
 import { syncAdminRouter, syncNodeRouter } from './routes/sync.js';
+import { brandingPublicRouter, brandingRouter, receiveBrandAsset } from './routes/branding.js';
+import { upload } from './middleware/upload.js';
+import fs from 'node:fs';
 import { adminPool } from './db/index.js';
 
 /** Journal d'accès JSON (sans jeton, sans corps de requête, sans paramètres d'URL). */
@@ -58,11 +61,25 @@ export function createApp() {
   // Synchronisation machine-à-machine : corps volumineux autorisés, jeton d'instance
   app.use('/api/sync', express.json({ limit: '20mb' }), syncNodeRouter);
   app.use(express.json({ limit: '1mb' }));
+  app.use('/api/public', brandingPublicRouter);
   app.use('/api/public', publicRouter);
   app.use('/api/auth', authRouter);
 
   const api = express.Router();
-  api.use(authenticate, dbContext);
+  // Les fichiers sont reçus APRÈS l'authentification mais AVANT la transaction : un envoi lent (réseau mobile)
+  // n'immobilise pas une connexion à la base. Les fichiers d'une requête refusée sont supprimés.
+  const receiveFiles = upload.array('files', 5);
+  api.use(authenticate, (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    const mw = req.path === '/files' ? receiveFiles : req.path === '/branding/assets' ? receiveBrandAsset : null;
+    if (!mw) return next();
+    res.on('finish', () => {
+      if (res.statusCode < 400) return;
+      for (const f of (req.files as Express.Multer.File[] | undefined) ?? []) if (f.path) fs.rm(f.path, () => undefined);
+    });
+    mw(req, res, next);
+  }, dbContext);
+  api.use('/branding', brandingRouter);
   api.use('/parent', parentRouter);
   api.use('/admin', adminRouter);
   api.use('/sync-admin', syncAdminRouter);

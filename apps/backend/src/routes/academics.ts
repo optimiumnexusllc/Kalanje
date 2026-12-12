@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { and, asc, desc, eq, gte, inArray, lte, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { parse, zDate, zId, zTime } from '../lib/validate.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -11,6 +11,7 @@ import { notify } from '../lib/notify.js';
 import { audit } from '../lib/audit.js';
 import { parseCsv } from '../lib/csv.js';
 import { reportCardPdf, sendPdf, timetablePdf } from '../lib/pdf.js';
+import { documentBranding } from '../lib/branding.js';
 
 const { assessments, grades, classSubjects, subjects, students, periods, reportComments, homework, resources, timetableSlots,
   classes, users, schools, academicYears, attendance, files } = schema;
@@ -56,6 +57,17 @@ academicsRouter.get('/assessments', requireRole(...STAFF), async (req, res) => {
   res.json(rows);
 });
 
+/**
+ * Période clôturée : les bulletins sont édités, les notes sont figées. Seule l'administration peut encore
+ * corriger (chaque correction est tracée dans le journal d'audit).
+ */
+async function assertPeriodOpen(req: Parameters<Parameters<typeof academicsRouter.put>[1]>[0], periodId: string) {
+  const [p] = await db.select({ isClosed: periods.isClosed, name: periods.name }).from(periods).where(eq(periods.id, periodId));
+  if (!p) throw notFound('Période introuvable');
+  if (p.isClosed && !['SCHOOL_ADMIN', 'SUPER_ADMIN'].includes(me(req).role)) throw badRequest(`La période « ${p.name} » est clôturée : seule l’administration peut corriger.`);
+  return p.isClosed;
+}
+
 academicsRouter.post('/assessments', requireRole(...STAFF), async (req, res) => {
   const body = parse(zAssessment, req.body);
   await assertClassSubjectWrite(me(req), body.classSubjectId);
@@ -69,15 +81,21 @@ academicsRouter.post('/assessments', requireRole(...STAFF), async (req, res) => 
 academicsRouter.patch('/assessments/:id', requireRole(...STAFF), async (req, res) => {
   const a = await loadAssessment(parse(zId, req.params.id));
   await assertClassSubjectWrite(me(req), a.classSubjectId);
+  const closed = await assertPeriodOpen(req, a.periodId);
   const body = parse(zAssessment.omit({ classSubjectId: true, periodId: true }).partial(), req.body);
+  if (body.maxScore !== undefined && body.maxScore !== a.maxScore) {
+    const [{ top }] = await db.select({ top: sql<number | null>`max(${grades.score})` }).from(grades).where(eq(grades.assessmentId, a.id));
+    if (top !== null && top > body.maxScore) throw badRequest(`Des notes dépassent le nouveau barème (${top} > ${body.maxScore})`);
+  }
   const [na] = await db.update(assessments).set(body).where(eq(assessments.id, a.id)).returning();
-  if (a.status === 'PUBLISHED') await audit(req, { action: 'UPDATE', entity: 'assessment', entityId: a.id, before: a, after: na });
+  if (a.status === 'PUBLISHED' || closed) await audit(req, { action: 'UPDATE', entity: 'assessment', entityId: a.id, before: a, after: na });
   res.json(na);
 });
 
 academicsRouter.delete('/assessments/:id', requireRole(...STAFF), async (req, res) => {
   const a = await loadAssessment(parse(zId, req.params.id));
   await assertClassSubjectWrite(me(req), a.classSubjectId);
+  await assertPeriodOpen(req, a.periodId);
   if (a.status === 'PUBLISHED' && me(req).role === 'TEACHER') throw forbidden('Une évaluation publiée ne peut être supprimée que par l’administration');
   await db.delete(assessments).where(eq(assessments.id, a.id));
   await audit(req, { action: 'DELETE', entity: 'assessment', entityId: a.id, before: a });
@@ -105,6 +123,7 @@ const zGradeRow = z.object({ studentId: zId, score: z.number().min(0).nullable()
 async function saveGrades(req: Parameters<Parameters<typeof academicsRouter.put>[1]>[0], a: typeof assessments.$inferSelect, rows: z.infer<typeof zGradeRow>[]) {
   for (const r of rows) if (r.score !== null && r.score > a.maxScore) throw badRequest(`Note supérieure au barème (${a.maxScore})`);
   const { cls } = await assertClassSubjectWrite(me(req), a.classSubjectId);
+  const closed = await assertPeriodOpen(req, a.periodId);
   const roster = new Set((await db.select({ id: students.id }).from(students).where(eq(students.classId, cls.id))).map((s) => s.id));
   for (const r of rows) if (!roster.has(r.studentId)) throw badRequest('Élève hors de la classe');
   const existing = await db.select().from(grades).where(eq(grades.assessmentId, a.id));
@@ -123,7 +142,7 @@ async function saveGrades(req: Parameters<Parameters<typeof academicsRouter.put>
     }
   });
   // Toute modification d'une note déjà publiée est tracée et signalée au parent
-  if (a.status === 'PUBLISHED' && changes.length) {
+  if ((a.status === 'PUBLISHED' || closed) && changes.length) {
     for (const c of changes) await audit(req, { action: 'GRADE_CHANGE', entity: 'grade', entityId: `${a.id}:${c.studentId}`, before: { score: c.before }, after: { score: c.after } });
     const lbl = await subjectLabel(a.classSubjectId);
     const links = await guardiansOf(changes.map((c) => c.studentId));
@@ -164,6 +183,7 @@ academicsRouter.post('/assessments/:id/grades/import', requireRole(...STAFF), as
 academicsRouter.post('/assessments/:id/publish', requireRole(...STAFF), async (req, res) => {
   const a = await loadAssessment(parse(zId, req.params.id));
   await assertClassSubjectWrite(me(req), a.classSubjectId);
+  await assertPeriodOpen(req, a.periodId);
   if (a.status === 'PUBLISHED') return res.json(a);
   const [na] = await db.update(assessments).set({ status: 'PUBLISHED', publishedAt: new Date() }).where(eq(assessments.id, a.id)).returning();
   const lbl = await subjectLabel(a.classSubjectId);
@@ -191,14 +211,19 @@ academicsRouter.get('/classes/:id/report', requireRole(...STAFF), async (req, re
 academicsRouter.put('/report-comments', requireRole(...STAFF), async (req, res) => {
   const body = parse(z.object({ studentId: zId, periodId: zId, classSubjectId: zId.nullable(), comment: z.string().max(500) }), req.body);
   const st = await assertStudentAccess(me(req), body.studentId);
-  if (body.classSubjectId) await assertClassSubjectWrite(me(req), body.classSubjectId);
-  else if (me(req).role === 'TEACHER') {
-    const [c] = st.classId ? await db.select().from(classes).where(eq(classes.id, st.classId)) : [];
-    if (c?.mainTeacherId !== me(req).id) throw forbidden('Seul le professeur principal saisit l’appréciation générale');
+  if (!st.classId) throw badRequest('Élève sans classe');
+  const [cls] = await db.select().from(classes).where(eq(classes.id, st.classId));
+  const [per] = await db.select().from(periods).where(eq(periods.id, body.periodId));
+  if (!per || per.schoolId !== st.schoolId || per.yearId !== cls.yearId) throw badRequest('Période étrangère à la classe de l’élève');
+  await assertPeriodOpen(req, per.id);
+  if (body.classSubjectId) {
+    const { cs } = await assertClassSubjectWrite(me(req), body.classSubjectId);
+    if (cs.classId !== st.classId) throw badRequest('Matière étrangère à la classe de l’élève');
+  } else if (me(req).role === 'TEACHER') {
+    if (cls.mainTeacherId !== me(req).id) throw forbidden('Seul le professeur principal saisit l’appréciation générale');
   }
-  const cond = and(eq(reportComments.studentId, body.studentId), eq(reportComments.periodId, body.periodId));
-  const [ex] = await db.select().from(reportComments).where(and(cond, ...(body.classSubjectId ? [eq(reportComments.classSubjectId, body.classSubjectId)] : [])));
-  const match = ex && (ex.classSubjectId ?? null) === body.classSubjectId ? ex : undefined;
+  const [match] = await db.select().from(reportComments).where(and(eq(reportComments.studentId, body.studentId), eq(reportComments.periodId, body.periodId),
+    body.classSubjectId ? eq(reportComments.classSubjectId, body.classSubjectId) : isNull(reportComments.classSubjectId)));
   const [r] = match
     ? await db.update(reportComments).set({ comment: body.comment, authorId: me(req).id, updatedAt: new Date() }).where(eq(reportComments.id, match.id)).returning()
     : await db.insert(reportComments).values({ ...body, authorId: me(req).id }).returning();
@@ -215,7 +240,9 @@ academicsRouter.get('/students/:id/report-card.pdf', async (req, res) => {
   const [year] = await db.select().from(academicYears).where(eq(academicYears.id, rep.yearId));
   const [p] = await db.select().from(periods).where(eq(periods.id, periodId));
   const att = await db.select().from(attendance).where(and(eq(attendance.studentId, st.id), gte(attendance.date, p.startDate), lte(attendance.date, p.endDate)));
+  const brand = await documentBranding(st.schoolId);
   sendPdf(res, `bulletin-${st.matricule}-${p.name.replace(/\s/g, '-')}.pdf`, (doc) => reportCardPdf(doc, {
+    brand,
     school, yearLabel: year.label, report: rep, student: rep.student!, showRank: school.settings.showRank,
     attendance: {
       absences: att.filter((a) => a.type === 'ABSENCE').length,
@@ -359,7 +386,9 @@ academicsRouter.get('/classes/:id/timetable.pdf', async (req, res) => {
   const cls = await assertClassAccess(me(req), parse(zId, req.params.id));
   const [school] = await db.select().from(schools).where(eq(schools.id, cls.schoolId));
   const slots = await timetableOf(cls.id);
+  const brand = await documentBranding(cls.schoolId);
   sendPdf(res, `emploi-du-temps-${cls.name.replace(/\s/g, '-')}.pdf`, (doc) => timetablePdf(doc, {
+    brand,
     school, className: cls.name, slots: slots.map((s) => ({ ...s, subject: s.subjectName, teacher: s.teacherName })),
   }));
 });

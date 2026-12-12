@@ -127,6 +127,43 @@ describe('Synchronisation instance locale ↔ serveur central', () => {
     expect((await one(adminPool, "SELECT count(*)::int AS n FROM sync_conflicts WHERE error LIKE 'Refusé%'")).n).toBe(3);
   });
 
+  it('une instance ne peut pas écrire une autre ligne que celle annoncée, ni viser un autre établissement par clé étrangère', async () => {
+    const other = await one(adminPool, 'SELECT id FROM schools WHERE id <> $1 LIMIT 1', [node.schoolId]);
+    const victimSchool = await one(adminPool, 'SELECT * FROM schools WHERE id = $1', [other.id]);
+    const otherStudent = await one(adminPool, 'SELECT id FROM students WHERE school_id = $1 LIMIT 1', [other.id]);
+    const ownStudent = await one(adminPool, 'SELECT id FROM students WHERE school_id = $1 LIMIT 1', [node.schoolId]);
+    const sa = await one(adminPool, "SELECT * FROM users WHERE role = 'SUPER_ADMIN' LIMIT 1");
+    const foreignParent = await one(adminPool, `SELECT u.* FROM users u WHERE u.role = 'PARENT' AND u.school_id = $1
+      AND NOT EXISTS (SELECT 1 FROM guardianships g JOIN students s ON s.id = g.student_id WHERE g.parent_id = u.id AND s.school_id = $2) LIMIT 1`, [other.id, node.schoolId]);
+    const now = new Date().toISOString();
+    const ch = (seq: number, tableName: string, pk: string, row: Record<string, unknown> | null, op: 'U' | 'D' = 'U', schoolId: string | null = node.schoolId): Change =>
+      ({ seq, tableName, pk, op, schoolId, row, changedAt: now, origin: node.id });
+    const gid = '44444444-4444-4444-8444-444444444444';
+    const forged: Change[] = [
+      // 1. clé annoncée = son école, ligne écrite = une autre école
+      ch(1, 'schools', node.schoolId, { ...victimSchool, id: other.id, is_active: false }),
+      // 2. suppression d'un élève d'une autre école en se déclarant de sa propre école
+      ch(2, 'students', otherStudent.id, null, 'D'),
+      // 3. rattachement de son parent à un élève d'une autre école
+      ch(3, 'guardianships', gid, { id: gid, school_id: node.schoolId, parent_id: foreignParent.id, student_id: otherStudent.id, relationship: 'PERE', is_primary: false, is_active: true }),
+      // 4. rattachement du super-administrateur à un élève, pour recevoir son compte
+      ch(4, 'guardianships', gid, { id: gid, school_id: node.schoolId, parent_id: sa.id, student_id: ownStudent.id, relationship: 'PERE', is_primary: false, is_active: true }),
+      // 5. prise de contrôle d'un parent d'une autre école en le déclarant chez soi
+      ch(5, 'users', foreignParent.id, { ...foreignParent, school_id: node.schoolId, password_hash: 'pirate' }, 'U', null),
+      // 6. identifiant différent de la clé, sur un compte
+      ch(6, 'users', foreignParent.id, { ...foreignParent, id: sa.id, role: 'PARENT' }, 'U', null),
+    ];
+    const r = await request(app).post('/api/sync/push').set(bearer).send({ changes: forged });
+    expect(r.body.refused).toBe(6);
+    expect((await one(adminPool, 'SELECT is_active FROM schools WHERE id = $1', [other.id])).is_active).toBe(victimSchool.is_active);
+    expect(await one(adminPool, 'SELECT id FROM students WHERE id = $1', [otherStudent.id])).toBeTruthy();
+    expect(await one(adminPool, 'SELECT id FROM guardianships WHERE id = $1', [gid])).toBeUndefined();
+    expect((await one(adminPool, 'SELECT password_hash FROM users WHERE id = $1', [foreignParent.id])).password_hash).toBe(foreignParent.password_hash);
+    // Le compte super-administrateur ne descend jamais vers une instance locale
+    const pulled = await request(app).get('/api/sync/pull?after=0').set(bearer);
+    expect(pulled.body.changes.some((c: Change) => c.tableName === 'users' && c.pk === sa.id)).toBe(false);
+  });
+
   it('un instance révoquée est immédiatement coupée', async () => {
     await adminPool.query('UPDATE sync_nodes SET revoked_at = now() WHERE id = $1', [node.id]);
     expect((await request(app).get('/api/sync/pull').set(bearer)).status).toBe(401);

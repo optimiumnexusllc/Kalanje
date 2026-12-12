@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,6 @@ import { ADMINS, STAFF, me, requireRole } from '../middleware/auth.js';
 import { assertClassAccess, assertClassSubjectWrite, assertSameSchool, assertStudentAccess, guardiansOf, parentChildIds, schoolScope } from '../lib/access.js';
 import { notify } from '../lib/notify.js';
 import { audit } from '../lib/audit.js';
-import { upload } from '../middleware/upload.js';
 import { contentMatchesType } from '../lib/filetype.js';
 import { storagePath } from '../lib/workers.js';
 import { config } from '../config.js';
@@ -119,7 +118,7 @@ export async function announcementsForParent(parentId: string, studentId?: strin
   const conds = ks.map(({ s, c }) => or(
     and(eq(announcements.schoolId, s.schoolId), eq(announcements.targetType, 'ALL')),
     ...(c ? [and(eq(announcements.schoolId, s.schoolId), eq(announcements.targetType, 'LEVEL'), eq(announcements.targetValue, c.level)),
-      and(eq(announcements.targetType, 'CLASS'), eq(announcements.targetValue, c.id))] : []),
+      and(eq(announcements.schoolId, s.schoolId), eq(announcements.targetType, 'CLASS'), eq(announcements.targetValue, c.id))] : []),
   )!);
   const rows = await db.select({ a: announcements, read: announcementReads.readAt, af: users.firstName, al: users.lastName }).from(announcements)
     .leftJoin(announcementReads, and(eq(announcementReads.announcementId, announcements.id), eq(announcementReads.userId, parentId)))
@@ -130,7 +129,11 @@ export async function announcementsForParent(parentId: string, studentId?: strin
 
 lifeRouter.get('/announcements', async (req, res) => {
   const u = me(req);
-  if (u.role === 'PARENT') return res.json(await announcementsForParent(u.id, req.query.studentId as string | undefined));
+  if (u.role === 'PARENT') {
+    const studentId = req.query.studentId ? parse(zId, req.query.studentId) : undefined;
+    if (studentId) await assertStudentAccess(u, studentId);
+    return res.json(await announcementsForParent(u.id, studentId));
+  }
   const sid = schoolScope(req);
   const rows = await db.select({
     a: announcements, af: users.firstName, al: users.lastName,
@@ -145,12 +148,19 @@ const zAnnouncement = z.object({
   targetValue: z.string().optional().nullable(), pinned: z.boolean().default(false), sms: z.boolean().default(false),
 });
 
+/** Contrôle de la cible d'une annonce : un enseignant ne vise que ses classes ; une classe doit être de l'établissement. */
+async function assertTarget(req: Request, sid: string, targetType: 'ALL' | 'LEVEL' | 'CLASS', targetValue: string | null | undefined) {
+  if (targetType !== 'ALL' && !targetValue) throw badRequest('Précisez le niveau ou la classe ciblée');
+  if (targetType === 'CLASS') {
+    const cls = await assertClassAccess(me(req), parse(zId, targetValue));
+    if (cls.schoolId !== sid) throw forbidden('Classe d’un autre établissement');
+  } else if (me(req).role === 'TEACHER') throw forbidden('Un enseignant ne peut publier que pour ses classes');
+}
+
 lifeRouter.post('/announcements', requireRole(...STAFF), async (req, res) => {
   const sid = schoolScope(req);
   const { sms, ...body } = parse(zAnnouncement, req.body);
-  if (body.targetType !== 'ALL' && !body.targetValue) throw badRequest('Précisez le niveau ou la classe ciblée');
-  if (body.targetType === 'CLASS') await assertClassAccess(me(req), body.targetValue!);
-  else if (me(req).role === 'TEACHER') throw forbidden('Un enseignant ne peut publier que pour ses classes');
+  await assertTarget(req, sid, body.targetType, body.targetValue);
   const [a] = await db.insert(announcements).values({ ...body, schoolId: sid, authorId: me(req).id }).returning();
   // Destinataires
   const stConds: SQL[] = [eq(students.schoolId, sid), eq(students.status, 'ACTIVE')];
@@ -174,6 +184,8 @@ lifeRouter.patch('/announcements/:id', requireRole(...STAFF), async (req, res) =
   assertSameSchool(me(req), a.schoolId);
   if (me(req).role === 'TEACHER' && a.authorId !== me(req).id) throw forbidden();
   const { sms: _s, ...body } = parse(zAnnouncement.partial(), req.body);
+  if (body.targetType !== undefined || body.targetValue !== undefined)
+    await assertTarget(req, a.schoolId, body.targetType ?? a.targetType, body.targetValue !== undefined ? body.targetValue : a.targetValue);
   const [na] = await db.update(announcements).set(body).where(eq(announcements.id, a.id)).returning();
   res.json(na);
 });
@@ -306,9 +318,12 @@ async function checkOwner(u: AuthUser, ownerType: string, ownerId: string, write
   switch (ownerType) {
     case 'homework':
     case 'resource': {
-      const table = ownerType === 'homework' ? homework : resources;
-      const [o] = await db.select({ cs: table.classSubjectId }).from(table).where(eq(table.id, ownerId));
+      const [o] = ownerType === 'homework'
+        ? await db.select({ cs: homework.classSubjectId, publishAt: sql<Date | null>`null` }).from(homework).where(eq(homework.id, ownerId))
+        : await db.select({ cs: resources.classSubjectId, publishAt: resources.publishAt }).from(resources).where(eq(resources.id, ownerId));
       if (!o) throw notFound();
+      // Ressource programmée (corrigé, sujet d'examen) : invisible des familles avant sa date de publication
+      if (u.role === 'PARENT' && o.publishAt && new Date(o.publishAt) > new Date()) throw notFound();
       const [cs] = await db.select().from(classSubjects).where(eq(classSubjects.id, o.cs));
       if (write) return (await assertClassSubjectWrite(u, o.cs)).cls.schoolId;
       return (await assertClassAccess(u, cs.classId)).schoolId;
@@ -317,6 +332,7 @@ async function checkOwner(u: AuthUser, ownerType: string, ownerId: string, write
       const [a] = await db.select().from(announcements).where(eq(announcements.id, ownerId));
       if (!a) throw notFound();
       if (write && u.role === 'PARENT') throw forbidden();
+      if (write && u.role === 'TEACHER' && a.authorId !== u.id) throw forbidden('Seul l’auteur de l’annonce peut modifier ses pièces jointes');
       if (u.role === 'PARENT' && !(await announcementsForParent(u.id)).some((x) => x.id === a.id)) throw forbidden();
       if (u.role !== 'PARENT') assertSameSchool(u, a.schoolId);
       return a.schoolId;
@@ -336,7 +352,8 @@ async function checkOwner(u: AuthUser, ownerType: string, ownerId: string, write
   }
 }
 
-lifeRouter.post('/files', upload.array('files', 5), async (req, res) => {
+/** Les fichiers sont reçus avant l'ouverture de la transaction (voir app.ts) : un envoi lent n'occupe pas de connexion. */
+lifeRouter.post('/files', async (req, res) => {
   const body = parse(z.object({ ownerType: z.enum(OWNER_TYPES), ownerId: zId }), req.body);
   const uploaded = (req.files as Express.Multer.File[] | undefined) ?? [];
   try {

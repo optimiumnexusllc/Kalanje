@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { adminPool } from '../db/index.js';
 import { applyChanges, collectLocal, getState, setState, type Change } from './sync.js';
 import { sendEmail, sendPush, sendSms } from './notify.js';
+import { smsBranding } from './branding.js';
 import type { NotifyPrefs } from '../db/schema.js';
 
 const log = (level: string, msg: string, extra: Record<string, unknown> = {}) =>
@@ -20,11 +21,11 @@ export const storagePath = (key: string) => {
 export async function dispatchNotifications() {
   const client = await adminPool.connect();
   let rows: { id: string; title: string; body: string; type: string; student_id: string | null; data: Record<string, unknown> | null; sms: boolean;
-    phone: string | null; email: string | null; push_token: string | null; notify_prefs: NotifyPrefs; is_active: boolean }[] = [];
+    phone: string | null; email: string | null; push_token: string | null; notify_prefs: NotifyPrefs; is_active: boolean; school_id: string | null }[] = [];
   try {
     await client.query('BEGIN');
     const r = await client.query(`
-      SELECT n.id, n.title, n.body, n.type, n.student_id, n.data, n.sms, u.phone, u.email, u.push_token, u.notify_prefs, u.is_active
+      SELECT n.id, n.title, n.body, n.type, n.student_id, n.data, n.sms, n.school_id, u.phone, u.email, u.push_token, u.notify_prefs, u.is_active
       FROM notifications n JOIN users u ON u.id = n.user_id
       WHERE n.dispatched_at IS NULL AND n.created_at > now() - interval '3 days'
       ORDER BY n.created_at LIMIT 200 FOR UPDATE OF n SKIP LOCKED`);
@@ -35,9 +36,13 @@ export async function dispatchNotifications() {
   const push = rows.filter((n) => n.is_active && n.notify_prefs.push && n.push_token)
     .map((n) => ({ to: n.push_token!, title: n.title, body: n.body, data: { ...n.data, type: n.type, studentId: n.student_id } }));
   const jobs: Promise<unknown>[] = [sendPush(push)];
+  // Marque blanche : expéditeur SMS, signature et nom d'expéditeur e-mail de chaque établissement
+  const brands = new Map<string | null, Awaited<ReturnType<typeof smsBranding>>>();
+  for (const sid of new Set(rows.map((n) => n.school_id))) brands.set(sid, await smsBranding(sid).catch(() => smsBranding(null)));
   for (const n of rows.filter((x) => x.is_active)) {
-    if (n.sms && n.notify_prefs.sms && n.phone) jobs.push(sendSms(n.phone, `${n.title} : ${n.body}`));
-    if (n.notify_prefs.email && n.email) jobs.push(sendEmail(n.email, n.title, n.body));
+    const b = brands.get(n.school_id)!;
+    if (n.sms && n.notify_prefs.sms && n.phone) jobs.push(sendSms(n.phone, `${n.title} : ${n.body}${b.signature ? ` — ${b.signature}` : ''}`, b.sender));
+    if (n.notify_prefs.email && n.email) jobs.push(sendEmail(n.email, n.title, `${n.body}${b.emailSignature ? `\n\n--\n${b.emailSignature}` : ''}`, b.emailFromName));
   }
   const res = await Promise.allSettled(jobs);
   res.forEach((r) => r.status === 'rejected' && log('warn', 'notification non envoyée', { error: String(r.reason) }));

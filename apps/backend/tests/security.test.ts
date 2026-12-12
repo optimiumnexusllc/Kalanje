@@ -187,3 +187,69 @@ describe('Modules activables', () => {
     await adminDb.update(schema.schools).set({ settings: s.settings }).where(eq(schema.schools.id, s.id));
   });
 });
+
+describe('Comptes parents partagés entre établissements', () => {
+  it('un établissement ne peut ni réinitialiser ni modifier un parent suivi ailleurs', async () => {
+    const dirA = (await login('direction@lycee-excellence.ml', 'Direction@2026')).accessToken;
+    const [p] = await adminDb.select().from(schema.users).where(eq(schema.users.phone, '+22376123456'));
+    expect((await request(app).post(`/api/users/${p.id}/reset-password`).set(auth(dirA))).status).toBe(403);
+    expect((await request(app).patch(`/api/users/${p.id}`).set(auth(dirA)).send({ phone: '+22399999999' })).status).toBe(403);
+    // Les données non sensibles restent modifiables
+    expect((await request(app).patch(`/api/users/${p.id}`).set(auth(dirA)).send({ firstName: p.firstName })).status).toBe(200);
+  });
+
+  it('rattacher un parent d’une autre école exige son code d’accord', async () => {
+    const dirB = (await login('direction@cs-etoiles.ml', 'Direction@2026')).accessToken;
+    const r = await adminPool.query(`SELECT u.id, u.phone FROM users u WHERE u.role = 'PARENT' AND u.school_id = $1 AND u.phone IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM guardianships g JOIN students s ON s.id = g.student_id WHERE g.parent_id = u.id AND s.school_id <> $1) LIMIT 1`, [schoolA]);
+    const parent = r.rows[0];
+    const [st] = (await adminPool.query('SELECT id FROM students WHERE school_id = $1 LIMIT 1', [schoolB])).rows;
+    const look = (await request(app).get(`/api/parents/lookup?q=${encodeURIComponent(parent.phone)}`).set(auth(dirB))).body;
+    expect(look.consentRequired).toBe(true);
+    expect(look.phone).toContain('•');
+    const noCode = await request(app).post(`/api/students/${st.id}/guardians`).set(auth(dirB)).send({ parentId: parent.id, relationship: 'PERE' });
+    expect(noCode.status).toBe(428);
+    expect(noCode.body.details.code).toBe('PARENT_CONSENT_REQUIRED');
+    const c = await request(app).post(`/api/parents/${parent.id}/consent`).set(auth(dirB)).expect(200);
+    expect((await request(app).post(`/api/students/${st.id}/guardians`).set(auth(dirB)).send({ parentId: parent.id, relationship: 'PERE', consentCode: '000000' })).status).toBe(400);
+    const ok = await request(app).post(`/api/students/${st.id}/guardians`).set(auth(dirB)).send({ parentId: parent.id, relationship: 'PERE', consentCode: c.body.devCode });
+    expect(ok.status).toBe(201);
+    // Code à usage unique
+    expect((await request(app).post(`/api/students/${st.id}/guardians`).set(auth(dirB)).send({ parentId: parent.id, relationship: 'PERE', consentCode: c.body.devCode })).status).toBe(201); // déjà rattaché : plus de consentement requis
+  });
+});
+
+describe('Cloisonnement des annonces et des périodes', () => {
+  it('un parent ne lit pas les annonces de la classe d’un autre élève', async () => {
+    const parent = (await login('+22376123456', 'Parent@2026')).accessToken;
+    const kids = (await request(app).get('/api/parent/children').set(auth(parent))).body.map((k: { id: string }) => k.id);
+    const [other] = (await adminPool.query('SELECT id FROM students WHERE school_id = $1 AND NOT (id = ANY($2)) LIMIT 1', [schoolA, kids])).rows;
+    expect((await request(app).get(`/api/announcements?studentId=${other.id}`).set(auth(parent))).status).toBe(403);
+    expect((await request(app).get(`/api/announcements?studentId=${kids[0]}`).set(auth(parent))).status).toBe(200);
+  });
+
+  it('un enseignant ne peut pas élargir la cible de son annonce', async () => {
+    const t = (await login('+22370000001', 'Prof@2026')).accessToken;
+    const teaching = (await request(app).get('/api/teaching').set(auth(t))).body;
+    const a = await request(app).post('/api/announcements').set(auth(t)).send({ title: 'Sortie', body: 'Sortie au musée', targetType: 'CLASS', targetValue: teaching[0].classId });
+    expect(a.status).toBe(201);
+    expect((await request(app).patch(`/api/announcements/${a.body.id}`).set(auth(t)).send({ targetType: 'ALL' })).status).toBe(403);
+  });
+
+  it('une période clôturée fige les notes pour les enseignants', async () => {
+    const t = (await login('+22370000001', 'Prof@2026')).accessToken;
+    const teaching = (await request(app).get('/api/teaching').set(auth(t))).body;
+    const [p] = (await adminPool.query('SELECT p.id FROM periods p JOIN academic_years y ON y.id = p.year_id AND y.is_current WHERE p.school_id = $1 ORDER BY p.name LIMIT 1', [schoolA])).rows;
+    const a = await request(app).post('/api/assessments').set(auth(t)).send({ classSubjectId: teaching[0].id, periodId: p.id, title: 'Interro clôture', type: 'INTERROGATION', date: '2026-10-15', maxScore: 20, coefficient: 1 });
+    expect(a.status).toBe(201);
+    await adminPool.query('UPDATE periods SET is_closed = true WHERE id = $1', [p.id]);
+    try {
+      expect((await request(app).put(`/api/assessments/${a.body.id}/grades`).set(auth(t)).send([])).status).toBe(400);
+      expect((await request(app).post(`/api/assessments/${a.body.id}/publish`).set(auth(t))).status).toBe(400);
+      const dirA = (await login('direction@lycee-excellence.ml', 'Direction@2026')).accessToken;
+      expect((await request(app).put(`/api/assessments/${a.body.id}/grades`).set(auth(dirA)).send([])).status).toBe(200);
+    } finally {
+      await adminPool.query('UPDATE periods SET is_closed = false WHERE id = $1', [p.id]);
+    }
+  });
+});

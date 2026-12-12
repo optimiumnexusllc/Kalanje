@@ -1,18 +1,20 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { db, schema } from '../db/index.js';
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import crypto from 'node:crypto';
+import { adminDb, db, schema } from '../db/index.js';
 import { parse, zDate, zId, zPhone } from '../lib/validate.js';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/errors.js';
+import { config } from '../config.js';
 import { ADMINS, STAFF, me, requireRole } from '../middleware/auth.js';
 import { assertClassAccess, assertStudentAccess, schoolScope, teacherClassIds } from '../lib/access.js';
-import { hashPassword, tempPassword } from '../lib/tokens.js';
+import { hashPassword, sha256, tempPassword } from '../lib/tokens.js';
 import { audit } from '../lib/audit.js';
 import { parseCsv } from '../lib/csv.js';
-import { sendSms } from '../lib/notify.js';
+import { sendEmail, sendSms } from '../lib/notify.js';
 import { revokeAllSessions } from './auth.js';
 
-const { users, students, guardianships, classes, academicYears } = schema;
+const { users, students, guardianships, classes, academicYears, parentLinkConsents, schools } = schema;
 export const peopleRouter = Router();
 
 const userOut = (u: typeof users.$inferSelect) => ({
@@ -87,11 +89,29 @@ peopleRouter.get('/users/:id', requireRole(...ADMINS), async (req, res) => {
  * Un administrateur ne gère que les comptes de son établissement : son personnel, et les parents
  * créés chez lui ou rattachés à l'un de ses élèves. Jamais un super-administrateur.
  */
-async function manageableUser(req: Request, id: string) {
+/**
+ * Un compte parent est « partagé » s'il a été créé par un autre établissement ou s'il est rattaché à un élève
+ * d'un autre établissement. Contrôle fait hors RLS (lecture seule) : l'administrateur ne voit pas les autres écoles.
+ */
+async function sharedWithOtherSchool(parent: { id: string; schoolId: string | null }, sid: string) {
+  if (parent.schoolId && parent.schoolId !== sid) return true;
+  const [x] = await adminDb.select({ id: guardianships.id }).from(guardianships).innerJoin(students, eq(students.id, guardianships.studentId))
+    .where(and(eq(guardianships.parentId, parent.id), sql`${students.schoolId} <> ${sid}`)).limit(1);
+  return !!x;
+}
+
+/**
+ * Les actions sensibles (mot de passe, téléphone, e-mail, activation) sur un parent partagé sont refusées :
+ * elles donneraient à un établissement l'accès aux enfants inscrits ailleurs. Le parent utilise alors
+ * « mot de passe oublié » (code reçu sur son propre téléphone) ou le super-administrateur intervient.
+ */
+async function manageableUser(req: Request, id: string, sensitive = false) {
   const [cur] = await db.select().from(users).where(eq(users.id, id));
   if (!cur || cur.role === 'SUPER_ADMIN') throw notFound();
   if (me(req).role === 'SUPER_ADMIN') return cur;
   const sid = schoolScope(req);
+  if (sensitive && cur.role === 'PARENT' && await sharedWithOtherSchool(cur, sid))
+    throw forbidden('Ce parent est aussi suivi par un autre établissement : il doit réinitialiser lui-même son mot de passe (« Mot de passe oublié »), ou le super-administrateur intervient.');
   if (cur.schoolId === sid) return cur;
   if (cur.role === 'PARENT') {
     const [link] = await db.select({ id: guardianships.id }).from(guardianships).innerJoin(students, eq(students.id, guardianships.studentId))
@@ -103,7 +123,8 @@ async function manageableUser(req: Request, id: string) {
 
 peopleRouter.patch('/users/:id', requireRole(...ADMINS), async (req, res) => {
   const id = parse(zId, req.params.id);
-  const cur = await manageableUser(req, id);
+  const touchesIdentity = ['phone', 'email', 'isActive'].some((k) => req.body?.[k] !== undefined);
+  const cur = await manageableUser(req, id, touchesIdentity);
   if (cur.id === me(req).id && req.body?.isActive === false) throw badRequest('Vous ne pouvez pas désactiver votre propre compte');
   const body = parse(zUser.omit({ role: true }).partial().extend({ isActive: z.boolean().optional() }), req.body);
   const [u] = await db.update(users).set(body).where(eq(users.id, id)).returning();
@@ -114,7 +135,7 @@ peopleRouter.patch('/users/:id', requireRole(...ADMINS), async (req, res) => {
 
 peopleRouter.post('/users/:id/reset-password', requireRole(...ADMINS), async (req, res) => {
   const id = parse(zId, req.params.id);
-  const cur = await manageableUser(req, id);
+  const cur = await manageableUser(req, id, true);
   const password = tempPassword();
   await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: true, failedLogins: 0, lockedUntil: null }).where(eq(users.id, id));
   await revokeAllSessions(id, db);
@@ -128,8 +149,46 @@ peopleRouter.get('/parents/lookup', requireRole(...ADMINS), async (req, res) => 
   const q = String(req.query.q ?? '').trim().toLowerCase().replace(/\s/g, '');
   if (q.length < 6) return res.json(null);
   const [u] = await db.select().from(users).where(and(eq(users.role, 'PARENT'), or(eq(users.phone, q), eq(users.email, q))));
-  res.json(u ? { id: u.id, firstName: u.firstName, lastName: u.lastName, phone: u.phone, email: u.email } : null);
+  if (!u) return res.json(null);
+  const sid = schoolScope(req);
+  const shared = await sharedWithOtherSchool(u, sid);
+  const mask = (v: string | null) => (v ? v.replace(/^(.{3}).*(.{2})$/, (_, a, b) => `${a}${'•'.repeat(Math.max(3, v.length - 5))}${b}`) : null);
+  // Compte d'un autre établissement : identité masquée, rattachement soumis au consentement du parent
+  res.json({ id: u.id, firstName: u.firstName, lastName: shared ? `${u.lastName.charAt(0)}.` : u.lastName,
+    phone: shared ? mask(u.phone) : u.phone, email: shared ? mask(u.email) : u.email, consentRequired: shared && !(await linkedToSchool(u.id, sid)) });
 });
+
+const linkedToSchool = async (parentId: string, sid: string) => !!(await adminDb.select({ id: guardianships.id }).from(guardianships)
+  .innerJoin(students, eq(students.id, guardianships.studentId)).where(and(eq(guardianships.parentId, parentId), eq(students.schoolId, sid))).limit(1))[0];
+
+/**
+ * Consentement du parent : un code à 6 chiffres est envoyé sur SON téléphone (ou e-mail). L'établissement
+ * le lui demande, puis le saisit lors du rattachement. Valable 15 minutes, 5 essais.
+ */
+peopleRouter.post('/parents/:id/consent', requireRole(...ADMINS), async (req, res) => {
+  const sid = schoolScope(req);
+  const [p] = await db.select().from(users).where(and(eq(users.id, parse(zId, req.params.id)), eq(users.role, 'PARENT')));
+  if (!p || (!p.phone && !p.email)) throw notFound('Compte parent introuvable ou sans contact');
+  const code = String(crypto.randomInt(100000, 1000000));
+  await db.insert(parentLinkConsents).values({ schoolId: sid, parentId: p.id, requestedBy: me(req).id, codeHash: sha256(`${p.id}:${code}`), expiresAt: new Date(Date.now() + 15 * 60_000) });
+  const [school] = await db.select({ name: schools.name }).from(schools).where(eq(schools.id, sid));
+  const msg = `${school?.name ?? 'Un établissement'} souhaite rattacher un élève à votre compte parent. Code d'accord : ${code}. Ne le communiquez que si vous êtes d'accord.`;
+  if (p.phone) await sendSms(p.phone, msg).catch(() => undefined);
+  else if (p.email) await sendEmail(p.email, 'Rattachement d’un élève à votre compte', msg).catch(() => undefined);
+  await audit(req, { action: 'PARENT_CONSENT_REQUESTED', entity: 'user', entityId: p.id });
+  res.json({ sentTo: p.phone ? 'sms' : 'email', expiresInMinutes: 15, ...(config.isTest ? { devCode: code } : {}) });
+});
+
+async function checkConsent(parentId: string, sid: string, code: string | undefined) {
+  if (!code) throw new HttpError(428, 'Ce parent est suivi par un autre établissement : demandez-lui le code d’accord reçu par SMS.', { code: 'PARENT_CONSENT_REQUIRED', parentId });
+  const [c] = await db.select().from(parentLinkConsents)
+    .where(and(eq(parentLinkConsents.parentId, parentId), eq(parentLinkConsents.schoolId, sid), isNull(parentLinkConsents.usedAt), gt(parentLinkConsents.expiresAt, new Date())))
+    .orderBy(desc(parentLinkConsents.createdAt)).limit(1);
+  if (!c || c.attempts >= 5) throw badRequest('Code d’accord expiré : demandez-en un nouveau');
+  const ok = crypto.timingSafeEqual(Buffer.from(c.codeHash), Buffer.from(sha256(`${parentId}:${code}`)));
+  await db.update(parentLinkConsents).set(ok ? { usedAt: new Date() } : { attempts: c.attempts + 1 }).where(eq(parentLinkConsents.id, c.id));
+  if (!ok) throw badRequest('Code d’accord incorrect');
+}
 
 // ─── Élèves ─────────────────────────────────────────────────────
 const zStudent = z.object({
@@ -162,7 +221,7 @@ peopleRouter.post('/students', requireRole(...ADMINS), async (req, res) => {
   const sid = schoolScope(req);
   const body = parse(zStudent.extend({
     guardian: z.object({ parentId: zId.optional(), firstName: z.string().optional(), lastName: z.string().optional(),
-      phone: zPhone.optional(), email: z.string().email().optional(), relationship: zRel.default('TUTEUR') }).optional(),
+      phone: zPhone.optional(), email: z.string().email().optional(), relationship: zRel.default('TUTEUR'), consentCode: z.string().regex(/^\d{6}$/).optional() }).optional(),
   }), req.body);
   if (body.classId) await assertClassAccess(me(req), body.classId);
   const { guardian, ...data } = body;
@@ -175,7 +234,7 @@ peopleRouter.post('/students', requireRole(...ADMINS), async (req, res) => {
 
 /** Rattache un tuteur : compte existant (id ou téléphone/e-mail déjà connus) ou nouveau compte. */
 async function linkGuardian(studentId: string, schoolId: string, g: {
-  parentId?: string; firstName?: string; lastName?: string; phone?: string; email?: string; relationship: z.infer<typeof zRel>; isPrimary?: boolean;
+  parentId?: string; firstName?: string; lastName?: string; phone?: string; email?: string; relationship: z.infer<typeof zRel>; isPrimary?: boolean; consentCode?: string;
 }) {
   let parentId = g.parentId;
   let temporaryPassword: string | undefined;
@@ -192,6 +251,8 @@ async function linkGuardian(studentId: string, schoolId: string, g: {
   } else {
     const [p] = await db.select().from(users).where(eq(users.id, parentId));
     if (!p || p.role !== 'PARENT') throw badRequest('Compte parent introuvable');
+    // Compte d'un autre établissement : le parent doit avoir donné son accord (code reçu sur son téléphone)
+    if (p.schoolId !== schoolId && !(await linkedToSchool(p.id, schoolId))) await checkConsent(p.id, schoolId, g.consentCode);
   }
   const [existing] = await db.select().from(guardianships).where(and(eq(guardianships.parentId, parentId), eq(guardianships.studentId, studentId)));
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(guardianships).where(and(eq(guardianships.studentId, studentId), eq(guardianships.isActive, true)));
@@ -228,6 +289,7 @@ peopleRouter.post('/students/:id/guardians', requireRole(...ADMINS), async (req,
   const body = parse(z.object({
     parentId: zId.optional(), firstName: z.string().optional(), lastName: z.string().optional(),
     phone: zPhone.optional(), email: z.string().email().optional(), relationship: zRel.default('TUTEUR'), isPrimary: z.boolean().optional(),
+    consentCode: z.string().regex(/^\d{6}$/).optional(),
   }), req.body);
   const r = await linkGuardian(st.id, st.schoolId, body);
   await audit(req, { action: 'LINK_GUARDIAN', entity: 'guardianship', entityId: r.link.id, after: r.link });

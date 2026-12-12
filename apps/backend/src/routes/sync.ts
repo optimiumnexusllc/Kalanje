@@ -1,12 +1,12 @@
 import { Router, raw, type NextFunction, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { config } from '../config.js';
 import { adminDb, adminPool, db, schema } from '../db/index.js';
-import { applyChanges, collectForNode, getState, type Change } from '../lib/sync.js';
+import { applyChanges, collectForNode, getState, SYNC_TABLES, type Change } from '../lib/sync.js';
 import { storagePath, syncCycle, SAFE_STORAGE } from '../lib/workers.js';
 import { parse, zId } from '../lib/validate.js';
 import { badRequest, forbidden, notFound, unauthorized } from '../lib/errors.js';
@@ -43,28 +43,101 @@ const zChange = z.object({
   schoolId: z.string().uuid().nullable(), row: z.record(z.string(), z.unknown()).nullable(), changedAt: z.string().datetime({ offset: true }), origin: z.string().max(64),
 });
 
+/** Clés étrangères des tables synchronisées : colonne → table référencée. */
+const FKS: Record<string, Record<string, string>> = {
+  academic_years: {}, periods: { year_id: 'academic_years' }, subjects: {},
+  classes: { year_id: 'academic_years', main_teacher_id: 'users' },
+  class_subjects: { class_id: 'classes', subject_id: 'subjects', teacher_id: 'users' },
+  students: { class_id: 'classes' }, guardianships: { parent_id: 'users', student_id: 'students' },
+  assessments: { class_subject_id: 'class_subjects', period_id: 'periods', created_by: 'users' },
+  grades: { assessment_id: 'assessments', student_id: 'students' },
+  report_comments: { student_id: 'students', period_id: 'periods', class_subject_id: 'class_subjects', author_id: 'users' },
+  homework: { class_subject_id: 'class_subjects', created_by: 'users' }, resources: { class_subject_id: 'class_subjects', created_by: 'users' },
+  files: { uploaded_by: 'users' }, timetable_slots: { class_id: 'classes', class_subject_id: 'class_subjects' },
+  attendance: { student_id: 'students', class_id: 'classes', recorded_by: 'users', justified_by: 'users' },
+  announcements: { author_id: 'users' }, announcement_reads: { announcement_id: 'announcements', user_id: 'users' },
+  conversations: { parent_id: 'users', staff_id: 'users', student_id: 'students' }, messages: { conversation_id: 'conversations', sender_id: 'users' },
+  notifications: { user_id: 'users', student_id: 'students' },
+  fee_items: { year_id: 'academic_years', class_id: 'classes' }, payments: { student_id: 'students', fee_item_id: 'fee_items', recorded_by: 'users' },
+  audit_logs: {}, brandings: {}, brand_assets: {}, custom_domains: {},
+};
+/** Références qui doivent désigner un compte parent (jamais un personnel ni un super-administrateur). */
+const PARENT_REFS = new Set(['guardianships.parent_id', 'conversations.parent_id']);
+/** Champs d'un compte parent partagé entre plusieurs établissements qu'une instance locale ne peut pas modifier. */
+const PARENT_IDENTITY = ['school_id', 'role', 'phone', 'email', 'password_hash', 'mfa_enabled', 'mfa_secret', 'is_active', 'token_version'];
+
+type Pending = Map<string, Record<string, unknown>>;
+const one = async (sql: string, args: unknown[]) => (await adminPool.query(sql, args)).rows[0] as Record<string, unknown> | undefined;
+
+async function parentLinked(parentId: string, schoolId: string, pending: Pending) {
+  for (const [k, r] of pending) if (k.startsWith('guardianships:') && r.parent_id === parentId && r.school_id === schoolId) return true;
+  return !!(await one('SELECT 1 FROM guardianships g JOIN students s ON s.id = g.student_id WHERE g.parent_id = $1 AND s.school_id = $2 LIMIT 1', [parentId, schoolId]));
+}
+
+/** Une référence est-elle dans le périmètre du nœud ? (ligne déjà présente au central ou acceptée dans le même lot) */
+async function refAllowed(node: Node, table: string, col: string, refTable: string, id: string, pending: Pending) {
+  const p = pending.get(`${refTable}:${id}`);
+  if (refTable === 'users') {
+    const u = p ?? await one('SELECT role, school_id FROM users WHERE id = $1', [id]);
+    if (!u) return false;
+    if (PARENT_REFS.has(`${table}.${col}`)) return u.role === 'PARENT' && (u.school_id === node.schoolId || await parentLinked(id, node.schoolId, pending));
+    if (u.school_id === node.schoolId) return true;
+    if (u.role === 'PARENT') return parentLinked(id, node.schoolId, pending);
+    return u.role === 'SUPER_ADMIN' && !['user_id', 'teacher_id', 'main_teacher_id', 'staff_id'].includes(col);
+  }
+  const r = p ?? await one(`SELECT school_id FROM ${refTable} WHERE id = $1`, [id]);
+  return !!r && r.school_id === node.schoolId;
+}
+
 /**
- * Une instance locale ne peut écrire que dans le périmètre de son établissement :
- * jamais un autre établissement, jamais un compte super-admin ou un personnel d'une autre école.
+ * Une instance locale n'écrit que dans le périmètre de son établissement. Pour chaque changement :
+ * la clé annoncée est bien celle écrite, la ligne existante (si elle existe) appartient au nœud,
+ * et chaque clé étrangère désigne une ligne du même établissement. Les déclencheurs et contraintes
+ * étant suspendus pendant l'application (mode réplication), ces contrôles sont la seule barrière.
  */
-async function authorizeIncoming(node: Node, c: Change): Promise<string | null> {
+async function authorizeIncoming(node: Node, c: Change, pending: Pending): Promise<string | null> {
+  if (!(SYNC_TABLES as readonly string[]).includes(c.tableName) || !/^[0-9a-f-]{36}$/i.test(c.pk)) return 'table non synchronisée';
   if (c.origin !== node.id) return 'origine usurpée';
   const row = c.row as Record<string, unknown> | null;
+  if (c.op === 'U' && (!row || row.id !== c.pk)) return 'identifiant de ligne incohérent';
   if (c.tableName === 'schools') return c.pk === node.schoolId && c.op === 'U' ? null : 'établissement hors périmètre';
+
   if (c.tableName === 'users') {
     if (c.op === 'D') return 'suppression de compte interdite depuis une instance locale';
-    const role = String(row?.role);
+    const role = String(row!.role);
     if (!['SCHOOL_ADMIN', 'TEACHER', 'PARENT'].includes(role)) return 'rôle interdit';
-    const ex = await adminPool.query('SELECT role, school_id FROM users WHERE id = $1', [c.pk]);
-    const cur = ex.rows[0];
+    const cur = await one(`SELECT ${PARENT_IDENTITY.join(', ')} FROM users WHERE id = $1`, [c.pk]);
     if (cur && cur.role !== role) return 'changement de rôle interdit';
-    if (role !== 'PARENT') return row?.school_id === node.schoolId && (!cur || cur.school_id === node.schoolId) ? null : 'personnel d’un autre établissement';
-    if (row?.school_id === node.schoolId) return null;
-    const linked = await adminPool.query('SELECT 1 FROM guardianships g JOIN students s ON s.id = g.student_id WHERE g.parent_id = $1 AND s.school_id = $2 LIMIT 1', [c.pk, node.schoolId]);
-    return linked.rowCount ? null : 'parent non rattaché à l’établissement';
+    if (role !== 'PARENT') return row!.school_id === node.schoolId && (!cur || cur.school_id === node.schoolId) ? null : 'personnel d’un autre établissement';
+    if (!cur) return row!.school_id === node.schoolId ? null : 'parent d’un autre établissement';
+    if (cur.school_id === node.schoolId && row!.school_id === node.schoolId) return null;
+    // Compte parent créé par un autre établissement : seules les données non sensibles peuvent changer
+    if (!(await parentLinked(c.pk, node.schoolId, pending))) return 'parent non rattaché à l’établissement';
+    const same = (k: string) => JSON.stringify(row![k] ?? null) === JSON.stringify(cur[k] instanceof Date ? (cur[k] as Date).toISOString() : cur[k] ?? null);
+    const changed = PARENT_IDENTITY.filter((k) => k in row! && !same(k));
+    return changed.length ? `identité d’un parent partagé non modifiable (${changed.join(', ')})` : null;
   }
+
   if (c.schoolId !== node.schoolId) return 'donnée d’un autre établissement';
-  if (row && row.school_id !== undefined && row.school_id !== node.schoolId) return 'donnée incohérente';
+  const existing = await one(`SELECT school_id FROM ${c.tableName} WHERE id = $1`, [c.pk]);
+  if (existing && existing.school_id !== node.schoolId) return 'ligne appartenant à un autre établissement';
+  if (c.tableName === 'audit_logs' && (c.op === 'D' || existing)) return 'journal d’audit en ajout seul';
+  if (c.op === 'D') return null;
+  if (row!.school_id !== node.schoolId) return 'donnée incohérente';
+  for (const [col, refTable] of Object.entries(FKS[c.tableName] ?? {})) {
+    const v = row![col];
+    if (v === null || v === undefined) continue;
+    if (typeof v !== 'string' || !/^[0-9a-f-]{36}$/i.test(v)) return `référence invalide (${col})`;
+    if (!(await refAllowed(node, c.tableName, col, refTable, v, pending))) return `référence hors périmètre (${col})`;
+  }
+  if (c.tableName === 'files') {
+    const sp = String(row!.storage_path);
+    if (!SAFE_STORAGE.test(sp)) return 'chemin de stockage invalide';
+    const clash = await one('SELECT id FROM files WHERE storage_path = $1 AND id <> $2', [sp, c.pk]);
+    const prev = await one('SELECT storage_path FROM files WHERE id = $1', [c.pk]);
+    if (clash || [...pending].some(([k, r]) => k.startsWith('files:') && k !== `files:${c.pk}` && r.storage_path === sp)) return 'chemin de stockage déjà utilisé';
+    if (prev && prev.storage_path !== sp) return 'chemin de stockage non modifiable';
+  }
   return null;
 }
 
@@ -72,14 +145,18 @@ syncNodeRouter.post('/push', async (req, res) => {
   const node = req.syncNode!;
   const { changes } = parse(z.object({ changes: z.array(zChange).max(1000) }), req.body);
   const accepted: Change[] = [];
+  const pending: Pending = new Map();
   let refused = 0;
   for (const c of changes as Change[]) {
-    const why = await authorizeIncoming(node, c);
+    const why = await authorizeIncoming(node, c, pending).catch(() => 'changement illisible');
     if (why) {
       refused++;
       await adminPool.query('INSERT INTO sync_conflicts (school_id, table_name, pk, incoming, error, origin) VALUES ($1,$2,$3,$4,$5,$6)',
         [node.schoolId, c.tableName, c.pk, JSON.stringify(c), `Refusé : ${why}`, node.id]);
-    } else accepted.push(c);
+    } else {
+      accepted.push(c);
+      if (c.op === 'U' && c.row) pending.set(`${c.tableName}:${c.pk}`, c.row as Record<string, unknown>);
+    }
   }
   const r = await applyChanges(adminPool, accepted);
   const needFiles = accepted.filter((c) => c.tableName === 'files' && c.op === 'U' && c.row && SAFE_STORAGE.test(String(c.row.storage_path))

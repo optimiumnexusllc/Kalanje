@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { downloadCsv } from '../lib/csv';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, Camera, FileDown, FileUp, Link2, Plus, Search, UserPlus } from 'lucide-react';
@@ -131,9 +132,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
     a.href = URL.createObjectURL(new Blob(['﻿' + CSV_TEMPLATE], { type: 'text/csv' })); a.download = 'modele-import-eleves.csv'; a.click();
   };
   const exportCredentials = (r: Report) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿parent;telephone;mot_de_passe\n' + r.credentials.map((c) => `${c.name};${c.phone};${c.password}`).join('\n')], { type: 'text/csv' }));
-    a.download = 'identifiants-parents.csv'; a.click();
+    downloadCsv('identifiants-parents.csv', ['parent', 'telephone', 'mot_de_passe'], r.credentials.map((c) => [c.name, c.phone, c.password]));
   };
   return (
     <Modal open={open} onClose={() => { m.reset(); setCsv(''); onClose(); }} title="Importer des élèves" wide

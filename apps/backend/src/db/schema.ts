@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, date, pgEnum, bigserial,
+  pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, date, pgEnum, bigserial, customType,
   uniqueIndex, index,
 } from 'drizzle-orm/pg-core';
 
@@ -427,5 +427,68 @@ export const syncConflicts = pgTable('sync_conflicts', {
   origin: text('origin').notNull(),
   resolvedAt: ts('resolved_at'),
   resolvedBy: uuid('resolved_by'),
+  createdAt: createdAt(),
+});
+
+// ─── Marque blanche ───────────────────────────────────────────────
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * Identité visuelle. Une ligne « plateforme » (school_id nul) définit la marque de toute l'instance
+ * (revendeur, ministère, réseau d'écoles) ; chaque établissement peut la surcharger dans la limite des permissions.
+ */
+export const brandings = pgTable('brandings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'cascade' }).unique(),
+  config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
+  version: integer('version').notNull().default(1),
+  updatedBy: uuid('updated_by'),
+  updatedAt: ts('updated_at').defaultNow().notNull(),
+});
+
+/** Historique des versions (restauration en un clic). */
+export const brandingHistory = pgTable('branding_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  brandingId: uuid('branding_id').notNull().references(() => brandings.id, { onDelete: 'cascade' }),
+  schoolId: uuid('school_id'),
+  version: integer('version').notNull(),
+  config: jsonb('config').$type<Record<string, unknown>>().notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+}, (t) => [index('branding_history_idx').on(t.brandingId, t.version)]);
+
+/** Logos, icônes, images de fond, signatures et cachets : stockés en base pour fonctionner hors connexion. */
+export const brandAssets = pgTable('brand_assets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256').notNull(),
+  data: bytea('data').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+});
+
+/** Domaines personnalisés (ex. portail.lycee-excellence.ml), validés par enregistrement DNS TXT. */
+export const customDomains = pgTable('custom_domains', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  domain: text('domain').notNull().unique(),
+  verificationToken: text('verification_token').notNull(),
+  verifiedAt: ts('verified_at'),
+  createdAt: createdAt(),
+});
+
+/** Code de consentement envoyé au parent avant de rattacher son compte existant à un nouvel établissement. */
+export const parentLinkConsents = pgTable('parent_link_consents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  parentId: uuid('parent_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: ts('expires_at').notNull(),
+  usedAt: ts('used_at'),
   createdAt: createdAt(),
 });
