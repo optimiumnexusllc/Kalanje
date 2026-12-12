@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { activeSchoolId, api, qs } from './api';
-import type { ClassRow, Subject, Teaching, UserRow, Year } from './types';
+import type { ClassRow, School, Subject, Teaching, UserRow, Year } from './types';
 
 /** Clé de cache préfixée par l'établissement actif (utile au super-admin qui change d'école). */
 export const k = (...parts: unknown[]) => [activeSchoolId(), ...parts];
+
+/** Établissement actif (paramètres, libellés, barème, modules). */
+export const useSchool = (enabled = true) => useQuery({ queryKey: ['school-current', activeSchoolId()], queryFn: () => api.get<School>('/schools/current'), enabled: enabled && !!activeSchoolId(), staleTime: 300_000 });
 
 export const useYears = () => useQuery({ queryKey: k('years'), queryFn: () => api.get<Year[]>('/years') });
 export function useCurrentYear() {

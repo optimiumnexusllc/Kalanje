@@ -14,6 +14,7 @@ function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
   const nav = useNavigate();
   const go = (path: string) => { select(s.child.id); nav(path); };
   const c = s.child;
+  const mod = c.school.modules ?? {};
   return (
     <article className="card overflow-hidden">
       <div className="h-1.5" style={{ background: CHILD_COLORS[index % CHILD_COLORS.length] }} />
@@ -59,10 +60,10 @@ function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
           </div>
         )}
 
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-          <button onClick={() => go('/devoirs')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><BookOpen className="mx-auto mb-1 size-4 text-brand-600" /><strong className="text-sm">{s.homeworkCount}</strong> devoir(s)<div className="text-slate-400">cette semaine</div></button>
-          <button onClick={() => go('/absences')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><CalendarX className="mx-auto mb-1 size-4 text-amber-600" /><strong className="text-sm">{s.absences30d}</strong> abs. · {s.lates30d} ret.<div className="text-slate-400">30 jours</div></button>
-          <button onClick={() => go('/frais')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><CreditCard className={`mx-auto mb-1 size-4 ${s.fees.overdue ? 'text-red-600' : 'text-emerald-600'}`} /><strong className="text-sm">{s.fees.balance > 0 ? fmtMoney(s.fees.balance, '') : 'À jour'}</strong><div className="text-slate-400">{s.fees.balance > 0 ? `${s.fees.currency} restants` : 'frais'}</div></button>
+        <div className="mt-4 grid grid-flow-col auto-cols-fr gap-2 text-center text-xs">
+          {mod.homework !== false && <button onClick={() => go('/devoirs')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><BookOpen className="mx-auto mb-1 size-4 text-brand-600" /><strong className="text-sm">{s.homeworkCount}</strong> devoir(s)<div className="text-slate-400">cette semaine</div></button>}
+          {mod.attendance !== false && <button onClick={() => go('/absences')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><CalendarX className="mx-auto mb-1 size-4 text-amber-600" /><strong className="text-sm">{s.absences30d}</strong> abs. · {s.lates30d} ret.<div className="text-slate-400">30 jours</div></button>}
+          {mod.fees !== false && <button onClick={() => go('/frais')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><CreditCard className={`mx-auto mb-1 size-4 ${s.fees.overdue ? 'text-red-600' : 'text-emerald-600'}`} /><strong className="text-sm">{s.fees.balance > 0 ? fmtMoney(s.fees.balance, '') : 'À jour'}</strong><div className="text-slate-400">{s.fees.balance > 0 ? `${s.fees.currency} restants` : 'frais'}</div></button>}
         </div>
 
         {s.upcomingHomework.length > 0 && (

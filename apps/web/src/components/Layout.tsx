@@ -43,14 +43,16 @@ export function ChildSwitcher() {
 
 const TABS = [
   { to: '/', label: 'Accueil', icon: Home, end: true },
-  { to: '/notes', label: 'Notes', icon: NotebookPen },
-  { to: '/devoirs', label: 'Devoirs', icon: BookOpen },
-  { to: '/emploi-du-temps', label: 'Emploi du temps', short: 'Horaires', icon: CalendarDays },
-  { to: '/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/notes', label: 'Notes', icon: NotebookPen, module: 'grades' },
+  { to: '/devoirs', label: 'Devoirs', icon: BookOpen, module: 'homework' },
+  { to: '/emploi-du-temps', label: 'Emploi du temps', short: 'Horaires', icon: CalendarDays, module: 'timetable' },
+  { to: '/messages', label: 'Messages', icon: MessageSquare, module: 'messaging' },
 ];
 
 export function Layout() {
   const { user, logout } = useAuth();
+  const { current } = useChildren();
+  const tabs = TABS.filter((t) => !('module' in t) || current?.school.modules?.[t.module as string] !== false);
   const nav = useNavigate();
   const loc = useLocation();
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -71,7 +73,7 @@ export function Layout() {
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <NavLink to="/" className="flex items-center gap-2"><img src="/logo.svg" className="size-8" alt="" /><span className="text-lg font-semibold">Kalanje</span></NavLink>
           <nav className="ml-6 hidden gap-1 md:flex">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `relative rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-white/15 font-medium' : 'text-white/80 hover:bg-white/10'}`}>
                 {t.label}{t.to === '/messages' && unreadMsg > 0 && <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-bold text-brand-900">{unreadMsg}</span>}
               </NavLink>
@@ -94,8 +96,8 @@ export function Layout() {
         <div className="mb-1 hidden text-xs text-slate-400 md:block">Bonjour {user?.firstName}</div>
         <Outlet />
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        {TABS.map((t) => (
+      <nav style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `relative flex flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? 'font-semibold text-brand-700' : 'text-slate-500'}`}>
             <t.icon className="size-5" />{t.short ?? t.label}
             {t.to === '/messages' && unreadMsg > 0 && <span className="absolute right-[28%] top-1 size-2 rounded-full bg-red-500" />}

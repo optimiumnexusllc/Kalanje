@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileDown, FileUp, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { api, openFile, qs } from '../lib/api';
-import { currentPeriodOf, k, useClasses, useCurrentYear, useTeaching } from '../lib/hooks';
+import { currentPeriodOf, k, useClasses, useCurrentYear, useSchool, useTeaching } from '../lib/hooks';
 import { fmtDate, fmtNum, gradeColor, today, TYPE_LABEL } from '../lib/format';
 import type { Assessment, ClassReport } from '../lib/types';
 import { Badge, Card, Confirm, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Table, useToast } from '../components/ui';
@@ -101,6 +101,7 @@ function GradeSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const [csv, setCsv] = useState<string | null>(null);
   useEffect(() => { if (data) { setRows(data.rows); setDirty(false); } }, [data]);
   const a = data?.assessment;
+  const scale = useSchool().data?.settings.gradeScale ?? 20;
   const save = useMutation({
     mutationFn: () => api.put<{ changed: number }>(`/assessments/${id}/grades`, rows.filter((r) => r.score !== null || r.absent).map((r) => ({ studentId: r.studentId, score: r.absent ? null : r.score, absent: r.absent, comment: r.comment }))),
     onSuccess: () => { setDirty(false); qc.invalidateQueries({ queryKey: k('sheet', id) }); toast('success', 'Notes enregistrées'); },
@@ -116,7 +117,7 @@ function GradeSheet({ id, onClose }: { id: string; onClose: () => void }) {
   });
   const update = (i: number, patch: Partial<SheetRow>) => { setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r))); setDirty(true); };
   const graded = rows.filter((r) => r.score !== null && !r.absent);
-  const avg = graded.length && a ? graded.reduce((s, r) => s + (r.score! / a.maxScore) * 20, 0) / graded.length : null;
+  const avg = graded.length && a ? graded.reduce((s, r) => s + (r.score! / a.maxScore) * scale, 0) / graded.length : null;
 
   return (
     <Modal open onClose={() => (!dirty || confirm('Des modifications ne sont pas enregistrées. Fermer quand même ?')) && onClose()} title={a ? `${a.title} — /${a.maxScore}` : 'Notes'} wide
@@ -129,7 +130,7 @@ function GradeSheet({ id, onClose }: { id: string; onClose: () => void }) {
         <>
           <div className="mb-3 flex flex-wrap gap-4 text-sm text-slate-600">
             <span>{graded.length}/{rows.length} notes saisies</span>
-            <span>Moyenne : <strong className={gradeColor(avg)}>{fmtNum(avg)}</strong>/20</span>
+            <span>Moyenne : <strong className={gradeColor(avg, scale)}>{fmtNum(avg)}</strong>/{scale}</span>
             {a.status === 'PUBLISHED' && <span className="text-amber-700">Toute modification sera tracée dans le journal d’audit et signalée aux parents.</span>}
           </div>
           <table className="min-w-full text-sm">
@@ -179,7 +180,7 @@ export function ReportsPage() {
   const sorted = [...(data?.students ?? [])].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
   return (
     <>
-      <PageHeader title="Résultats & bulletins" subtitle="Moyennes pondérées par coefficient, rangs et bulletins PDF" />
+      <PageHeader title="Résultats & bulletins" subtitle={`Moyennes pondérées par coefficient (sur ${data?.scale ?? 20}), rangs et bulletins PDF`} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <select className="input w-48" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select className="input w-44" value={pid} onChange={(e) => setPeriodId(e.target.value)}>{year?.periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -207,8 +208,8 @@ export function ReportsPage() {
                     <tr key={st.studentId} className="hover:bg-slate-50">
                       <td className="td sticky left-0 bg-white font-semibold">{st.rank ?? '—'}</td>
                       <td className="td sticky left-12 whitespace-nowrap bg-white font-medium">{st.lastName} {st.firstName}</td>
-                      {st.subjects.map((s) => <td key={s.classSubjectId} className={`td text-center tabular-nums ${gradeColor(s.average)}`}>{fmtNum(s.average)}</td>)}
-                      <td className={`td text-center font-semibold tabular-nums ${gradeColor(st.generalAverage)}`}>{fmtNum(st.generalAverage)}</td>
+                      {st.subjects.map((s) => <td key={s.classSubjectId} className={`td text-center tabular-nums ${gradeColor(s.average, data.scale)}`}>{fmtNum(s.average)}</td>)}
+                      <td className={`td text-center font-semibold tabular-nums ${gradeColor(st.generalAverage, data.scale)}`}>{fmtNum(st.generalAverage)}</td>
                       <td className="td whitespace-nowrap">
                         <button className="btn-ghost p-1.5" title="Bulletin PDF" onClick={() => openFile(`/students/${st.studentId}/report-card.pdf?periodId=${pid}`).catch((e) => toast('error', e.message))}><FileDown className="size-4" /></button>
                         <button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => setComment({ studentId: st.studentId, name: `${st.firstName} ${st.lastName}`, text: st.generalComment ?? '' })}>{st.generalComment ? 'Appréciation ✓' : 'Appréciation'}</button>

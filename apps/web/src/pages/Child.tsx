@@ -240,7 +240,7 @@ export function AttendancePage() {
   });
   const status = (a: AttendanceItem) => a.type === 'RETARD' ? null
     : a.justificationStatus === 'ACCEPTED' ? <Badge tone="green">Justifiée</Badge>
-    : a.justificationStatus === 'PENDING' ? <Badge tone="amber">Justificatif en cours d’examen</Badge>
+    : a.justificationStatus === 'PENDING' ? <Badge tone="amber">Justificatif en examen</Badge>
     : <button className="btn-primary px-2.5 py-1 text-xs" onClick={() => setJustify(a)}>{a.justificationStatus === 'REJECTED' ? 'Refusée — renvoyer' : 'Justifier'}</button>;
   return (
     <>
@@ -257,8 +257,8 @@ export function AttendancePage() {
               {data.items.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 p-4">
                   <div className={`rounded-lg px-2 py-1 text-xs font-semibold ${a.type === 'ABSENCE' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{a.type === 'ABSENCE' ? 'Absence' : `Retard ${a.minutesLate ?? ''} min`}</div>
-                  <div className="min-w-0 flex-1"><div className="font-medium">{fmtDate(a.date, { weekday: 'long', day: 'numeric', month: 'long' })}</div><div className="text-xs text-slate-500">{a.session}{a.justificationReason && ` · « ${a.justificationReason} »`}</div></div>
-                  {status(a)}
+                  <div className="min-w-[10rem] flex-1"><div className="font-medium">{fmtDate(a.date, { weekday: 'long', day: 'numeric', month: 'long' })}</div><div className="text-xs text-slate-500">{a.session}{a.justificationReason && ` · « ${a.justificationReason} »`}</div></div>
+                  <div className="ml-auto">{status(a)}</div>
                 </li>
               ))}
             </ul>

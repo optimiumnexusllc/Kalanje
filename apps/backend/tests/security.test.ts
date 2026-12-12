@@ -171,3 +171,19 @@ describe('Types d’établissements', () => {
     expect(pub.body.id).toBeUndefined();
   });
 });
+
+describe('Modules activables', () => {
+  it('une rubrique désactivée par l’établissement est inaccessible au parent, même par l’API', async () => {
+    const parent = (await login('+22376123456', 'Parent@2026')).accessToken;
+    const kids = (await request(app).get('/api/parent/children').set(auth(parent))).body;
+    const awa = kids.find((k: { firstName: string }) => k.firstName === 'Awa');
+    expect(awa.school.modules.fees).toBe(true);
+    expect((await request(app).get(`/api/parent/children/${awa.id}/fees`).set(auth(parent))).status).toBe(200);
+    const [s] = await adminDb.select().from(schema.schools).where(eq(schema.schools.id, awa.school.id));
+    await adminDb.update(schema.schools).set({ settings: { ...s.settings, modules: { ...s.settings.modules, fees: false } } }).where(eq(schema.schools.id, s.id));
+    expect((await request(app).get(`/api/parent/children/${awa.id}/fees`).set(auth(parent))).status).toBe(403);
+    const again = (await request(app).get('/api/parent/children').set(auth(parent))).body;
+    expect(again.find((k: { id: string }) => k.id === awa.id).school.modules.fees).toBe(false);
+    await adminDb.update(schema.schools).set({ settings: s.settings }).where(eq(schema.schools.id, s.id));
+  });
+});

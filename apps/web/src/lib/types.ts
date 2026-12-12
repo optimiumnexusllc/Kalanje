@@ -1,7 +1,8 @@
 export interface Child {
   id: string; firstName: string; lastName: string; matricule: string; gender: string | null; birthDate: string | null; photoFileId: string | null;
   relationship: string; classId: string | null; className: string | null; level: string | null; yearId: string | null;
-  school: { id: string; name: string; city: string | null; showRank: boolean; currency: string };
+  school: { id: string; name: string; city: string | null; showRank: boolean; currency: string; gradeScale?: number;
+    labels?: { student: string; students: string; class: string; classes: string; teacher: string } | null; modules?: Record<string, boolean> };
 }
 export interface Attachment { id: string; filename: string; size: number; mimeType: string }
 export interface Homework { id: string; title: string; description: string | null; dueDate: string; subjectName: string; color: string; className: string; attachments: Attachment[] }

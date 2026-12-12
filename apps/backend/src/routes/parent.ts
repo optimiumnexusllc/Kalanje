@@ -4,6 +4,8 @@ import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { parse, zId } from '../lib/validate.js';
 import { me, requireRole } from '../middleware/auth.js';
+import { forbidden } from '../lib/errors.js';
+import { ALL_MODULES } from '../lib/tenantTemplates.js';
 import { assertStudentAccess } from '../lib/access.js';
 import { computeStudentReport } from '../lib/grades.js';
 import { listHomework, listResources, timetableOf } from './academics.js';
@@ -12,6 +14,13 @@ import { studentBalance } from './fees.js';
 
 const { students, classes, schools, guardianships, periods, academicYears, attendance, assessments, classSubjects, grades, subjects, notifications } = schema;
 export const parentRouter = Router();
+
+type ModuleName = keyof typeof ALL_MODULES;
+/** Un module désactivé par l'établissement n'est pas accessible, même par un appel direct à l'API. */
+async function assertModule(schoolId: string, m: ModuleName) {
+  const [s] = await db.select({ settings: schools.settings }).from(schools).where(eq(schools.id, schoolId));
+  if (s?.settings.modules?.[m] === false) throw forbidden('Cette rubrique n’est pas activée par l’établissement');
+}
 parentRouter.use(requireRole('PARENT'));
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -26,7 +35,8 @@ async function childrenOf(parentId: string) {
     id: r.s.id, firstName: r.s.firstName, lastName: r.s.lastName, matricule: r.s.matricule, gender: r.s.gender, birthDate: r.s.birthDate,
     photoFileId: r.s.photoFileId, status: r.s.status, relationship: r.g.relationship,
     classId: r.c?.id ?? null, className: r.c?.name ?? null, level: r.c?.level ?? null, yearId: r.c?.yearId ?? null,
-    school: { id: r.sc.id, name: r.sc.name, city: r.sc.city, showRank: r.sc.settings.showRank, currency: r.sc.settings.currency },
+    school: { id: r.sc.id, name: r.sc.name, city: r.sc.city, showRank: r.sc.settings.showRank, currency: r.sc.settings.currency,
+      gradeScale: r.sc.settings.gradeScale, labels: r.sc.settings.labels ?? null, modules: { ...ALL_MODULES, ...r.sc.settings.modules } },
   }));
 }
 
@@ -101,6 +111,7 @@ parentRouter.get('/children/:id', async (req, res) => {
 
 parentRouter.get('/children/:id/grades', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'grades');
   const { periodId } = parse(z.object({ periodId: zId }), req.query);
   const rep = await computeStudentReport(st.id, periodId);
   const [school] = await db.select().from(schools).where(eq(schools.id, st.schoolId));
@@ -115,6 +126,7 @@ parentRouter.get('/children/:id/grades', async (req, res) => {
 
 parentRouter.get('/children/:id/homework', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'homework');
   if (!st.classId) return res.json([]);
   const { range } = parse(z.object({ range: z.enum(['week', 'upcoming', 'all']).default('upcoming') }), req.query);
   const conds = [eq(classes.id, st.classId)];
@@ -126,17 +138,20 @@ parentRouter.get('/children/:id/homework', async (req, res) => {
 
 parentRouter.get('/children/:id/resources', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'homework');
   if (!st.classId) return res.json([]);
   res.json(await listResources([eq(classes.id, st.classId)], true));
 });
 
 parentRouter.get('/children/:id/timetable', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'timetable');
   res.json(st.classId ? await timetableOf(st.classId) : []);
 });
 
 parentRouter.get('/children/:id/attendance', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'attendance');
   const rows = await db.select().from(attendance).where(eq(attendance.studentId, st.id)).orderBy(desc(attendance.date)).limit(300);
   res.json({
     items: rows,
@@ -150,6 +165,7 @@ parentRouter.get('/children/:id/attendance', async (req, res) => {
 
 parentRouter.get('/children/:id/fees', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'fees');
   res.json(await studentBalance(st.id));
 });
 

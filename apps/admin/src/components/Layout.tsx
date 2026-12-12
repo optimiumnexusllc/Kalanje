@@ -7,10 +7,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { activeSchoolId, api, setActiveSchool } from '../lib/api';
+import { useSchool } from '../lib/hooks';
 import { ROLE_LABEL } from '../lib/format';
 import type { School as SchoolT } from '../lib/types';
 
-type Item = { to: string; label: string; icon: ReactNode; roles?: string[] };
+type Item = { to: string; label: string; icon: ReactNode; roles?: string[]; module?: string };
 const ADM = ['SUPER_ADMIN', 'SCHOOL_ADMIN'];
 const NAV: { section: string; items: Item[] }[] = [
   { section: 'Pilotage', items: [
@@ -24,17 +25,17 @@ const NAV: { section: string; items: Item[] }[] = [
     { to: '/personnel', label: 'Personnel', icon: <UserCog className="size-4" />, roles: ADM },
   ] },
   { section: 'Pédagogie', items: [
-    { to: '/notes', label: 'Notes & évaluations', icon: <NotebookPen className="size-4" /> },
-    { to: '/resultats', label: 'Résultats & bulletins', icon: <BarChart3 className="size-4" /> },
-    { to: '/devoirs', label: 'Devoirs & ressources', icon: <BookOpen className="size-4" /> },
+    { to: '/notes', label: 'Notes & évaluations', icon: <NotebookPen className="size-4" />, module: 'grades' },
+    { to: '/resultats', label: 'Résultats & bulletins', icon: <BarChart3 className="size-4" />, module: 'grades' },
+    { to: '/devoirs', label: 'Devoirs & ressources', icon: <BookOpen className="size-4" />, module: 'homework' },
   ] },
   { section: 'Vie scolaire', items: [
-    { to: '/appel', label: 'Absences & retards', icon: <CalendarCheck className="size-4" /> },
-    { to: '/annonces', label: 'Annonces', icon: <Megaphone className="size-4" /> },
-    { to: '/messages', label: 'Messagerie', icon: <MessageSquare className="size-4" /> },
+    { to: '/appel', label: 'Absences & retards', icon: <CalendarCheck className="size-4" />, module: 'attendance' },
+    { to: '/annonces', label: 'Annonces', icon: <Megaphone className="size-4" />, module: 'announcements' },
+    { to: '/messages', label: 'Messagerie', icon: <MessageSquare className="size-4" />, module: 'messaging' },
   ] },
   { section: 'Gestion', items: [
-    { to: '/frais', label: 'Frais de scolarité', icon: <CreditCard className="size-4" />, roles: ADM },
+    { to: '/frais', label: 'Frais de scolarité', icon: <CreditCard className="size-4" />, roles: ADM, module: 'fees' },
     { to: '/audit', label: 'Journal d’audit', icon: <ScrollText className="size-4" />, roles: ADM },
     { to: '/parametres', label: 'Paramètres', icon: <Settings className="size-4" />, roles: ADM },
     { to: '/synchronisation', label: 'Synchronisation', icon: <RefreshCw className="size-4" />, roles: ADM },
@@ -61,7 +62,11 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const unread = useQuery({ queryKey: ['conv-unread'], queryFn: () => api.get<{ unread: number }[]>('/conversations'), refetchInterval: 60_000, enabled: !!activeSchoolId() || user?.role !== 'SUPER_ADMIN' });
   const unreadCount = unread.data?.reduce((s, c) => s + c.unread, 0) ?? 0;
-  const school = useQuery({ queryKey: ['school-current', activeSchoolId()], queryFn: () => api.get<SchoolT>('/schools/current'), enabled: !!activeSchoolId() && !user?.mfaSetupRequired });
+  const school = useSchool(!user?.mfaSetupRequired);
+  const modules: Record<string, boolean> = school.data?.settings.modules ?? {};
+  const admin = user?.role === 'SCHOOL_ADMIN' || user?.role === 'SUPER_ADMIN';
+  const sync = useQuery({ queryKey: ['sync-status-mini', activeSchoolId()], queryFn: () => api.get<{ role: string; lastSuccessAt: string | null; lastError: string | null; pendingChanges: number }>('/sync-admin/status'),
+    enabled: admin && !!activeSchoolId() && !user?.mfaSetupRequired, refetchInterval: 60_000 });
   const labels = { students: 'Élèves', classes: 'Classes', ...school.data?.settings.labels };
   if (!user) return null;
 
@@ -79,7 +84,7 @@ export function Layout() {
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
         {NAV.map((g) => {
-          const items = g.items.filter((i) => !i.roles || i.roles.includes(user.role));
+          const items = g.items.filter((i) => (!i.roles || i.roles.includes(user.role)) && (!i.module || modules[i.module] !== false));
           if (!items.length) return null;
           return (
             <div key={g.section} className="mt-3">
@@ -95,6 +100,12 @@ export function Layout() {
           );
         })}
       </nav>
+      {sync.data?.role === 'edge' && (
+        <NavLink to="/synchronisation" className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs text-brand-100 hover:bg-white/15">
+          <span className={`size-2 rounded-full ${sync.data.lastError ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+          <span className="flex-1">{sync.data.lastError ? 'Hors connexion' : 'Synchronisé'}{sync.data.pendingChanges ? ` · ${sync.data.pendingChanges} en attente` : ''}</span>
+        </NavLink>
+      )}
       <div className="border-t border-white/10 p-4">
         <div className="text-sm font-medium">{user.firstName} {user.lastName}</div>
         <div className="text-xs text-brand-100/70">{ROLE_LABEL[user.role]}</div>
