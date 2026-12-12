@@ -155,8 +155,9 @@ preflight() {
   (( free_gb >= 15 )) && ok "Disque libre : ${free_gb} Go" || warn "Disque libre : ${free_gb} Go (recommandé : 20 Go et plus)"
   local ports=(80 443); [[ $MODE == edge ]] && ports+=(8443)
   for p in "${ports[@]}"; do
-    if command -v ss >/dev/null && ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then
-      if ss -ltnpH "sport = :$p" 2>/dev/null | grep -q -E 'docker-proxy|caddy'; then info "Port $p : déjà utilisé par Kalanjɛ (mise à jour)"
+    local used=""; command -v ss >/dev/null && used=$(ss -ltnpH "sport = :$p" 2>/dev/null || true)
+    if [[ -n "$used" ]]; then
+      if [[ "$used" =~ docker-proxy|caddy ]]; then info "Port $p : déjà utilisé par Kalanjɛ (mise à jour)"
       else die "Port $p occupé par un autre service ($(ss -ltnpH "sport = :$p" | awk '{print $NF}' | head -1)). Libérez-le puis relancez."; fi
     else ok "Port $p libre"; fi
   done
@@ -321,7 +322,7 @@ wait_healthy() {
   (( DRY_RUN )) && return 0
   local t=0
   printf '  · Attente de l’API'
-  until compose exec -T api wget -qO- http://127.0.0.1:4000/api/health 2>/dev/null | grep -q '"ok"'; do
+  until [[ "$(compose exec -T api wget -qO- http://127.0.0.1:4000/api/health 2>/dev/null || true)" == *'"ok"'* ]]; do
     t=$((t + 3)); printf '.'; sleep 3
     (( t < 240 )) || { echo; compose logs --tail 40 api >&2; die "L'API ne répond pas après 4 minutes (voir les journaux ci-dessus)"; }
   done

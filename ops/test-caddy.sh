@@ -82,12 +82,12 @@ tls_refused "ecole-inexistante.$DOMAIN" && pass "sous-domaine d'établissement i
 echo "→ Routage"
 [[ "$(get "admin.$DOMAIN" /)" == "CONSOLE" ]] && pass "admin.$DOMAIN → console" || fail "console"
 [[ "$(get "parents.$DOMAIN" /)" == "PORTAIL" ]] && pass "parents.$DOMAIN → portail" || fail "portail"
-get "api.$DOMAIN" /api/health | grep -q '"ok"' && pass "api.$DOMAIN → API" || fail "api"
-get parents.ecole-verifiee.test /api/health | grep -q '"ok"' && pass "domaine personnalisé /api → API" || fail "domaine personnalisé /api"
+[[ "$(get "api.$DOMAIN" /api/health || true)" == *'"ok"'* ]] && pass "api.$DOMAIN → API" || fail "api"
+[[ "$(get parents.ecole-verifiee.test /api/health || true)" == *'"ok"'* ]] && pass "domaine personnalisé /api → API" || fail "domaine personnalisé /api"
 
 echo "→ Marque résolue par le nom d'hôte"
 theme=$(get parents.ecole-verifiee.test /api/public/theme || true)
-echo "$theme" | grep -q "\"slug\":\"$SLUG\"" && pass "le domaine personnalisé porte la marque de l'établissement" || fail "marque non résolue : ${theme:0:120}"
+[[ "$theme" == *"\"slug\":\"$SLUG\""* ]] && pass "le domaine personnalisé porte la marque de l'établissement" || fail "marque non résolue : ${theme:0:120}"
 
 echo "→ En-têtes de sécurité"
 h=$(get parents.ecole-verifiee.test / -D - -o /dev/null || true)

@@ -32,7 +32,8 @@ die()  { printf '%s✘ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 logl() { printf '[%s] %s\n' "$(date -Is)" "$*" >> "$LOG" 2>/dev/null || true; }
 compose() { (cd "$DIR" && docker compose -f "$COMPOSE_FILE" "$@"); }
 env_get() { grep -E "^$1=" "$DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
-api_ok() { compose exec -T api wget -qO- http://127.0.0.1:4000/api/health 2>/dev/null | grep -q '"ok"'; }
+# Sortie capturée AVANT le grep : sous pipefail, « cmd | grep -q » échoue au hasard (SIGPIPE quand grep s'arrête tôt)
+api_ok() { local r; r=$(compose exec -T api wget -qO- http://127.0.0.1:4000/api/health 2>/dev/null) || return 1; [[ "$r" == *'"ok"'* ]]; }
 need_root() { [[ $EUID -eq 0 ]] || die "Exécutez avec sudo."; }
 
 version() { printf 'Kalanjɛ %s (%s) — mode %s — %s\n' "$(env_get KALANJE_VERSION)" "$(git -C "$DIR" describe --tags --always 2>/dev/null || echo source)" "$MODE" "$DIR"; }
@@ -96,9 +97,9 @@ health() { # contrôle silencieux (timer systemd toutes les 5 minutes)
   local failed=()
   while read -r svc state; do
     [[ -z "$svc" ]] && continue
-    [[ "$state" =~ ^(running|healthy)$ ]] || failed+=("$svc")
+    [[ "$state" =~ ^(running|healthy|starting)$ ]] || failed+=("$svc")   # « starting » : démarrage en cours, pas une panne
   done < <(compose ps --format '{{.Service}} {{if .Health}}{{.Health}}{{else}}{{.State}}{{end}}' 2>/dev/null)
-  api_ok || failed+=(api)
+  api_ok || { sleep 10; api_ok; } || failed+=(api)   # une seconde chance : redémarrage en cours
   if (( ${#failed[@]} == 0 )); then [[ -t 1 ]] && ok "Tous les services répondent"; return 0; fi
   mapfile -t failed < <(printf '%s\n' "${failed[@]}" | sort -u)
   logl "services en échec : ${failed[*]}"
@@ -154,7 +155,7 @@ doctor() {
   chk "Docker actif" "systemctl is-active --quiet docker 2>/dev/null || docker info >/dev/null 2>&1" "systemctl start docker"
   chk "Fichier .env présent et protégé (600)" "[[ \$(stat -c %a '$DIR/.env' 2>/dev/null) == 600 ]]" "chmod 600 $DIR/.env"
   chk "API opérationnelle" "api_ok" "kalanjectl logs api"
-  chk "Heure synchronisée (indispensable à la double authentification)" "timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes" "timedatectl set-ntp true"
+  chk "Heure synchronisée (indispensable à la double authentification)" "[[ \$(timedatectl show -p NTPSynchronized --value 2>/dev/null) == yes ]]" "timedatectl set-ntp true"
   local free; free=$(df -Pk "$DIR" | awk 'NR==2 {print int($4/1048576)}')
   chk "Espace disque suffisant (${free} Go libres)" "(( free >= 5 ))" "libérez de l'espace : docker system prune -af ; anciennes sauvegardes"
   local mem; mem=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
@@ -179,7 +180,7 @@ doctor() {
     note "Passerelle SMS configurée" "[[ '$(env_get SMS_PROVIDER)' != 'console' ]]" "ajoutez SMS_PROVIDER=http, SMS_HTTP_URL, SMS_HTTP_TOKEN dans .env puis kalanjectl restart"
   else
     chk "Serveur central joignable" "curl -fsS --max-time 8 '$(env_get CENTRAL_URL)/api/health' >/dev/null" "connexion Internet coupée : la plateforme continue de fonctionner, la synchronisation reprendra seule"
-    chk "Certificat racine disponible" "curl --noproxy '*' -fs --max-time 5 'http://$(env_get EDGE_IP)/kalanje-racine.crt' | grep -q BEGIN" "kalanjectl logs caddy"
+    chk "Certificat racine disponible" "[[ \$(curl --noproxy '*' -fs --max-time 5 'http://$(env_get EDGE_IP)/kalanje-racine.crt') == *BEGIN* ]]" "kalanjectl logs caddy"
   fi
   echo; (( issues == 0 )) && ok "Aucun problème détecté" || warn "$issues point(s) à corriger (conseils ci-dessus)"
   return $(( issues > 0 ))
