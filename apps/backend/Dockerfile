@@ -1,11 +1,11 @@
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --ignore-scripts
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-alpine
+FROM node:25-alpine
 RUN apk add --no-cache tini && mkdir -p /data/uploads && chown -R node:node /data
 WORKDIR /app
 ENV NODE_ENV=production UPLOAD_DIR=/data/uploads PORT=4000
