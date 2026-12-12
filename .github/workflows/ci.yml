@@ -45,7 +45,7 @@ jobs:
           npx tsx src/db/seed.ts
           node dist/index.js > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4000/api/health && break; sleep 1; done
-          sudo -E env "PATH=$PATH" TEST_EDGE=1 bash ../../ops/test-caddy.sh
+          sudo env "PATH=$PATH" "DATABASE_ADMIN_URL=$DATABASE_ADMIN_URL" TEST_EDGE=1 bash ../../ops/test-caddy.sh
 
   frontends:
     name: Console et portail — typage et build
