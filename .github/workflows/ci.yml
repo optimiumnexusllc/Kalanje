@@ -24,8 +24,8 @@ jobs:
     defaults: { run: { working-directory: apps/backend } }
     env: { PGPASSWORD: kalanje }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/backend/package-lock.json }
       - name: Rôle applicatif restreint et base de l'instance locale
         run: |
@@ -46,8 +46,8 @@ jobs:
       run:
         working-directory: apps/${{ matrix.app }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -60,8 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/mobile } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/mobile/package-lock.json }
       - run: npm ci
       - run: npx tsc --noEmit
@@ -70,9 +70,9 @@ jobs:
     name: Sécurité — dépendances et secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - name: Vulnérabilités connues (dépendances de production)
         run: for d in apps/backend apps/admin apps/web; do (cd $d && npm audit --omit=dev --audit-level=high); done
