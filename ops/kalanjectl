@@ -3,7 +3,10 @@
 #  kalanjectl — exploitation de Kalanjɛ (serveur central ou instance locale)
 #
 #    kalanjectl status                 état des services, version, sauvegardes, certificat, synchronisation
-#    kalanjectl update [--ref v1.2.0]  sauvegarde → mise à jour → vérification ; retour arrière automatique si échec
+#    kalanjectl update [--check]       nouvelle version ? (code 10 si oui) ; sinon sauvegarde → mise à jour → tests,
+#                     [--ref R | --channel stable|main] [--force] [--auto]   retour arrière automatique si échec
+#    kalanjectl rollback [--with-data] retour à la version précédant la dernière mise à jour (et à ses données)
+#    kalanjectl history                historique des installations, mises à jour et retours arrière
 #    kalanjectl backup                 sauvegarde chiffrée (base + fichiers)
 #    kalanjectl restore <db.enc> [uploads.enc]
 #    kalanjectl doctor                 diagnostic complet avec conseils
@@ -23,6 +26,7 @@ DIR="${KALANJE_DIR:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
 MODE="${KALANJE_MODE:-central}"
 COMPOSE_FILE="${KALANJE_COMPOSE:-$([[ $MODE == edge ]] && echo docker-compose.edge.yml || echo docker-compose.yml)}"
 LOG=/var/log/kalanje-ops.log
+STATE_DIR=/var/lib/kalanje
 
 if [[ -t 1 ]]; then G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; B=$'\e[1m'; N=$'\e[0m'; else G=; Y=; R=; B=; N=; fi
 ok()   { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
@@ -36,7 +40,7 @@ env_get() { grep -E "^$1=" "$DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- || t
 api_ok() { local r; r=$(compose exec -T api wget -qO- http://127.0.0.1:4000/api/health 2>/dev/null) || return 1; [[ "$r" == *'"ok"'* ]]; }
 need_root() { [[ $EUID -eq 0 ]] || die "Exécutez avec sudo."; }
 
-version() { printf 'Kalanjɛ %s (%s) — mode %s — %s\n' "$(env_get KALANJE_VERSION)" "$(git -C "$DIR" describe --tags --always 2>/dev/null || echo source)" "$MODE" "$DIR"; }
+version() { printf 'Kalanjɛ %s (images %s, canal %s) — mode %s — %s\n' "$(git -C "$DIR" describe --tags --always 2>/dev/null || echo source)" "$(env_get KALANJE_VERSION)" "${KALANJE_CHANNEL:-stable}" "$MODE" "$DIR"; }
 
 cert_expiry() {
   local host="$1" end
@@ -113,38 +117,120 @@ health() { # contrôle silencieux (timer systemd toutes les 5 minutes)
   fi
 }
 
-update() {
-  need_root
-  local ref="" images="auto"
-  while [[ $# -gt 0 ]]; do case "$1" in --ref) ref="$2"; shift ;; --build) images="build" ;; esac; shift; done
-  local prev_commit prev_version
-  prev_commit=$(git -C "$DIR" rev-parse HEAD 2>/dev/null || echo "")
-  prev_version=$(env_get KALANJE_VERSION)
-  ref="${ref:-$(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null | sed 's/^HEAD$/main/')}"
-  echo "${B}Mise à jour vers $ref${N} (actuelle : $prev_version)"
-  logl "mise à jour $prev_version → $ref"
-  echo "· Sauvegarde préalable…"; bash "$DIR/ops/backup.sh" "$COMPOSE_FILE" >/dev/null && ok "Sauvegarde effectuée"
-  rollback() {
-    warn "Échec : retour à la version $prev_version"
-    logl "retour arrière vers $prev_version"
-    [[ -n "$prev_commit" ]] && git -C "$DIR" checkout --quiet --force "$prev_commit"
-    sed -i "s|^KALANJE_VERSION=.*|KALANJE_VERSION=$prev_version|" "$DIR/.env"
-    compose up -d --remove-orphans >/dev/null 2>&1 || true
-    die "Mise à jour annulée. Si la base a été migrée, restaurez la sauvegarde préalable : kalanjectl restore …"
-  }
-  # Réutilise l'installateur (idempotent) : code, configuration, images, démarrage, tests
-  local args=("$MODE" --dir "$DIR" --ref "$ref" --images "$images" --yes --skip-dns-check)
+git_safe() { git config --global --get-all safe.directory 2>/dev/null | grep -qxF "$DIR" || git config --global --add safe.directory "$DIR" 2>/dev/null || true; }
+describe() { git -C "$DIR" describe --tags --always 2>/dev/null || echo "?"; }
+
+# Version visée : --ref explicite, sinon canal (stable = dernière étiquette vX.Y.Z, main = branche main)
+target_ref() {
+  local ref="$1" channel="$2"
+  if [[ -n "$ref" ]]; then echo "$ref"; return; fi
+  if [[ "$channel" == main ]]; then echo main; return; fi
+  local tag; tag=$(git -C "$DIR" tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+  echo "${tag:-main}"
+}
+ref_sha() { git -C "$DIR" rev-parse --verify --quiet "origin/$1^{commit}" 2>/dev/null || git -C "$DIR" rev-parse --verify --quiet "$1^{commit}" 2>/dev/null || true; }
+
+# Lance l'installateur de la version visée (idempotent) avec la configuration de cette installation
+run_installer() { # run_installer <ref> <action> [options supplémentaires]
+  local ref="$1" action="$2"; shift 2
+  local sha; sha=$(ref_sha "$ref"); sha="${sha:-$ref}"
+  local installer=/tmp/kalanje-install.sh
+  git -C "$DIR" show "$sha:install.sh" > "$installer" 2>/dev/null || cp "$DIR/install.sh" "$installer"
+  local args=("$MODE" --dir "$DIR" --ref "$ref" --images "${KALANJE_IMAGES:-auto}" --yes --skip-dns-check)
   if [[ $MODE == central ]]; then
     args+=(--domain "$(env_get DOMAIN)" --email "$(env_get ACME_EMAIL)")
     [[ "$(env_get KALANJE_TLS)" == "local_certs" ]] && args+=(--tls internal)
   else
     args+=(--central "$(env_get CENTRAL_URL)" --ip "$(env_get EDGE_IP)" --host "$(env_get EDGE_HOST)")
   fi
-  git -C "$DIR" fetch --quiet --tags origin 2>/dev/null || true
-  local installer="$DIR/install.sh"
-  git -C "$DIR" show "origin/$ref:install.sh" > /tmp/kalanje-install.sh 2>/dev/null || git -C "$DIR" show "$ref:install.sh" > /tmp/kalanje-install.sh 2>/dev/null && installer=/tmp/kalanje-install.sh
-  bash "$installer" "${args[@]}" || rollback
-  ok "Mise à jour terminée : $(version)"
+  KALANJE_ACTION="$action" bash "$installer" "${args[@]}" "$@"
+}
+
+update() {
+  need_root
+  local ref="" channel="${KALANJE_CHANNEL:-stable}" check=0 auto=0 force=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --ref) ref="$2"; shift ;; --channel) channel="$2"; shift ;; --check) check=1 ;; --auto) auto=1 ;; --force) force=1 ;;
+      --build) KALANJE_IMAGES=build ;; --yes|-y) ;; *) die "Option inconnue : $1" ;;
+    esac
+    shift
+  done
+  [[ -d "$DIR/.git" ]] || die "Cette installation n'est pas un dépôt git : relancez install.sh (conversion automatique), puis kalanjectl update."
+  git_safe
+  if ! git -C "$DIR" fetch --quiet --tags --force --prune origin 2>/dev/null; then
+    (( auto )) && { logl "mise à jour automatique : dépôt injoignable, nouvel essai la semaine prochaine"; exit 0; }
+    die "Dépôt injoignable ($(git -C "$DIR" remote get-url origin)). Vérifiez l'accès Internet."
+  fi
+  local target cur tgt
+  target=$(target_ref "$ref" "$channel"); cur=$(git -C "$DIR" rev-parse HEAD); tgt=$(ref_sha "$target")
+  [[ -n "$tgt" ]] || die "Version introuvable : $target"
+  if [[ "$cur" == "$tgt" ]] && (( ! force )); then
+    ok "Déjà à jour : $(describe) (canal $channel)"; (( auto )) && logl "mise à jour automatique : déjà à jour ($(describe))"
+    return 0
+  fi
+  local n; n=$(git -C "$DIR" rev-list --count "$cur..$tgt" 2>/dev/null || echo "?")
+  if (( check )); then
+    echo "${B}Mise à jour disponible${N} : $(describe) → $target ($n modification(s))"
+    git -C "$DIR" log --no-merges --format='  · %s' "$cur..$tgt" 2>/dev/null | head -25
+    exit 10
+  fi
+  echo "${B}Mise à jour : $(describe) → $target${N} ($n modification(s))"
+  logl "mise à jour $(describe) → $target"
+  # 1. Sauvegarde préalable, et mémorisation de la version courante pour un retour arrière
+  echo "· Sauvegarde préalable…"
+  bash "$DIR/ops/backup.sh" "$COMPOSE_FILE" >/dev/null || die "Sauvegarde impossible : mise à jour annulée (aucun changement)"
+  local bdir; bdir="$(env_get BACKUP_DIR)"; bdir="${bdir:-/var/backups/kalanje}"
+  mkdir -p "$STATE_DIR"
+  {
+    printf 'PREV_COMMIT=%s\nPREV_DESCRIBE=%s\nPREV_DATE=%s\n' "$cur" "$(describe)" "$(date -Is)"
+    printf 'PREV_BACKUP_DB=%s\n' "$(ls -1t "$bdir"/db-*.dump.enc 2>/dev/null | head -1)"
+    printf 'PREV_BACKUP_UPLOADS=%s\n' "$(ls -1t "$bdir"/uploads-*.tar.gz.enc 2>/dev/null | head -1)"
+  } > "$STATE_DIR/previous"
+  ok "Sauvegarde effectuée ; version courante mémorisée ($(describe))"
+  # 2. Installateur de la version visée : code, configuration, images, démarrage, migrations, tests de fumée
+  if run_installer "$target" "mise-à-jour"; then
+    ok "Mise à jour terminée : $(version)"
+    (( auto )) && logl "mise à jour automatique réussie : $(describe)"
+    return 0
+  fi
+  # 3. Échec : retour automatique au code précédent
+  warn "Échec de la mise à jour : retour automatique à $(sed -n 's/^PREV_DESCRIBE=//p' "$STATE_DIR/previous")"
+  logl "échec de la mise à jour vers $target : retour arrière"
+  run_installer "$cur" "retour-arrière-automatique" >/dev/null 2>&1 || true
+  die "Mise à jour annulée, version précédente rétablie. Si la base avait déjà été migrée : kalanjectl rollback --with-data"
+}
+
+rollback() {
+  need_root
+  local data=0 yes=0
+  while [[ $# -gt 0 ]]; do case "$1" in --with-data) data=1 ;; --yes|-y) yes=1 ;; *) die "Option inconnue : $1" ;; esac; shift; done
+  [[ -r "$STATE_DIR/previous" ]] || die "Aucune mise à jour à annuler."
+  local PREV_COMMIT="" PREV_DESCRIBE="" PREV_DATE="" PREV_BACKUP_DB="" PREV_BACKUP_UPLOADS=""
+  # shellcheck disable=SC1091
+  . "$STATE_DIR/previous"
+  echo "${B}Retour à $PREV_DESCRIBE${N} (version précédant la mise à jour du $PREV_DATE)"
+  (( data )) && echo "  Les DONNÉES seront remplacées par la sauvegarde : $PREV_BACKUP_DB"
+  if (( ! yes )); then
+    local a; read -r -p "Confirmer le retour arrière ? Tapez RETOUR : " a </dev/tty
+    [[ "$a" == "RETOUR" ]] || die "Annulé."
+  fi
+  git_safe
+  logl "retour arrière vers $PREV_DESCRIBE (données : $data)"
+  run_installer "$PREV_COMMIT" "retour-arrière" || die "Retour arrière en échec : kalanjectl doctor"
+  if (( data )); then
+    [[ -f "$PREV_BACKUP_DB" ]] || die "Sauvegarde introuvable : $PREV_BACKUP_DB"
+    KALANJE_YES=1 bash "$DIR/ops/restore.sh" "$PREV_BACKUP_DB" "${PREV_BACKUP_UPLOADS:-}" "$COMPOSE_FILE"
+  fi
+  mv "$STATE_DIR/previous" "$STATE_DIR/previous.utilise-$(date +%Y%m%d%H%M%S)"
+  ok "Retour arrière terminé : $(version)"
+}
+
+history() {
+  local f="$STATE_DIR/history.log"
+  [[ -s "$f" ]] || { echo "Aucun historique."; return 0; }
+  printf '%-25s  %-26s  %-20s  %-20s  %s\n' "DATE" "OPÉRATION" "DEPUIS" "VERS" "RÉSULTAT"
+  tail -n "${1:-30}" "$f" | while IFS='|' read -r d a from to res; do printf '%-25s  %-26s  %-20s  %-20s  %s\n' "$d" "$a" "$from" "$to" "$res"; done
 }
 
 doctor() {
@@ -162,6 +248,12 @@ doctor() {
   chk "Mémoire disponible (${mem} Mo)" "(( mem >= 300 ))" "redémarrez les services ou augmentez la mémoire"
   if h=$(last_backup_age_h); then chk "Sauvegarde récente (il y a ${h} h)" "(( h <= 26 ))" "kalanjectl backup ; systemctl status kalanje-backup.timer"
   else chk "Sauvegarde présente" "false" "kalanjectl backup"; fi
+  if [[ -d "$DIR/.git" ]]; then
+    note "Dépôt git propre (aucune modification locale)" "[[ -z \$(git -C '$DIR' status --porcelain --untracked-files=no 2>/dev/null) ]]" "git -C $DIR stash (les mises à jour ignorent un dépôt modifié)"
+    note "Mises à jour automatiques" "[[ '${KALANJE_AUTO_UPDATE:-0}' == 1 ]]" "activer : relancez install.sh avec --auto-update (ou kalanjectl update chaque mois)"
+  else
+    note "Installation versionnée (git)" "false" "relancez install.sh : conversion automatique en dépôt git"
+  fi
   chk "Tâches planifiées actives" "systemctl is-enabled --quiet kalanje-backup.timer 2>/dev/null && systemctl is-enabled --quiet kalanje-health.timer 2>/dev/null" "relancez install.sh"
   if [[ $MODE == central ]]; then
     local dom; dom=$(env_get DOMAIN)
@@ -222,11 +314,12 @@ uninstall() {
 cmd="${1:-status}"; shift || true
 case "$cmd" in
   status) status ;; backup) backup ;; restore) restore "$@" ;; update|upgrade) update "$@" ;;
+  rollback) rollback "$@" ;; history) history "$@" ;;
   doctor) doctor ;; health) health "$@" ;; smoke) smoke ;;
   logs) compose logs --tail 200 "$@" ;;
   restart) compose restart "$@" ;; stop) compose stop ;; start) compose up -d ;;
   create-admin) create_admin "$@" ;; enroll) enroll "$@" ;; cert) cert ;;
   version|--version) version ;; uninstall) uninstall "$@" ;;
-  -h|--help|help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "Commande inconnue : $cmd (kalanjectl help)" ;;
 esac

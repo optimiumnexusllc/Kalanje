@@ -5,8 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DB_FILE="${1:?fichier db-*.dump.enc}"; UP_FILE="${2:-}"; COMPOSE_FILE="${3:-docker-compose.yml}"
 set -a; source .env; set +a
-read -r -p "Restaurer $DB_FILE et écraser la base actuelle ? Tapez RESTAURER : " ok
-[[ "$ok" == "RESTAURER" ]] || { echo "Annulé."; exit 1; }
+if [[ "${KALANJE_YES:-}" != 1 ]]; then   # KALANJE_YES=1 : confirmation déjà donnée (kalanjectl rollback --with-data)
+  read -r -p "Restaurer $DB_FILE et écraser la base actuelle ? Tapez RESTAURER : " ok
+  [[ "$ok" == "RESTAURER" ]] || { echo "Annulé."; exit 1; }
+fi
 docker compose -f "$COMPOSE_FILE" stop api
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$DB_FILE" \
   | docker compose -f "$COMPOSE_FILE" exec -T db pg_restore -U kalanje -d kalanje --clean --if-exists --no-owner

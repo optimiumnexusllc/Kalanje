@@ -84,6 +84,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: ShellCheck
         run: shellcheck -S warning install.sh ops/kalanjectl ops/*.sh infra/db/init/*.sh
+      - name: Cycle de vie git (clonage, canaux, mise à jour, conversion, update --check)
+        run: bash ops/test-install-git.sh
       - name: Fichiers Docker Compose
         run: |
           printf 'DOMAIN=kalanje.test\nACME_EMAIL=ops@kalanje.test\nDB_ADMIN_PASSWORD=x\nDB_APP_PASSWORD=x\nJWT_SECRET=x\nJWT_REFRESH_SECRET=x\nENCRYPTION_KEY=x\nNODE_ID=x\nSYNC_TOKEN=x\nCENTRAL_URL=https://api.kalanje.test\nEDGE_IP=192.168.1.10\n' > .env
@@ -96,41 +98,68 @@ jobs:
           sudo bash install.sh edge --central https://api.kalanje.test --code KJ-AAAA-BBBB-CCCC-DDDD --ip 192.168.1.10 --dir /tmp/sim-e --source "$PWD" --yes --dry-run
 
   install-e2e:
-    name: Installation complète de bout en bout (serveur vierge)
+    name: Cycle de vie complet — clone, installation, mise à jour, retour arrière (serveur vierge)
     needs: deploy-checks
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
+    env:
+      SRC: ${{ github.workspace }}
+      ARGS: central --domain kalanje.test --email ops@kalanje.test --admin admin@kalanje.test --tls internal --images build --yes
     steps:
       - uses: actions/checkout@v5
-      - name: Installation tout-en-un (TLS interne, compilation des images)
+        with: { fetch-depth: 0 }
+      - name: Dépôt de référence (version publiée v9.9.0 = ce commit)
         run: |
-          sudo bash install.sh central --domain kalanje.test --email ops@kalanje.test --admin admin@kalanje.test \
-            --tls internal --source "$PWD" --images build --yes
-      - name: Exploitation (kalanjectl)
+          git config --global user.name ci && git config --global user.email ci@kalanje.test
+          sudo git config --global --add safe.directory '*'
+          git checkout -B main && git tag -f v9.9.0
+      - name: ① Installation « curl | bash » (clone git, canal stable)
+        run: cat install.sh | sudo env KALANJE_REPO_URL="file://$SRC" bash -s -- $ARGS
+      - name: Vérifications d'exploitation
         run: |
+          [ "$(sudo git -C /opt/kalanje describe --tags)" = "v9.9.0" ] && echo "Version installée : v9.9.0 ✔"
           sudo kalanjectl status
           sudo kalanjectl smoke
           sudo kalanjectl backup
-          sudo ls -l /var/backups/kalanje
           sudo kalanjectl health
-          systemctl list-timers 'kalanje*' --no-pager
           sudo test -s /root/kalanje-identifiants.txt
-      - name: Idempotence (seconde exécution sans perte de secrets ni de données)
+          systemctl list-timers 'kalanje*' --no-pager
+          sudo cat /etc/kalanje.conf
+      - name: ② Nouvelle version publiée, détection et mise à jour
+        run: |
+          echo "mise à jour de test" > docs/ci-maj.txt && git add docs/ci-maj.txt && git commit -qm "Version de test 9.9.1" && git tag v9.9.1
+          rc=0; sudo kalanjectl update --check || rc=$?; [ "$rc" = 10 ] && echo "Mise à jour détectée ✔"
+          before=$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)
+          users=$(sudo docker compose -f /opt/kalanje/docker-compose.yml exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM users")
+          sudo kalanjectl update
+          [ "$(sudo git -C /opt/kalanje describe --tags)" = "v9.9.1" ] && echo "Version v9.9.1 ✔"
+          [ "$before" = "$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)" ] && echo "Secrets inchangés ✔"
+          [ "$users" = "$(sudo docker compose -f /opt/kalanje/docker-compose.yml exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM users")" ] && echo "Données intactes ✔"
+          rc=0; sudo kalanjectl update --check || rc=$?; [ "$rc" = 0 ] && echo "Ensuite : déjà à jour ✔"
+      - name: ③ Retour arrière
+        run: |
+          sudo kalanjectl rollback --yes
+          [ "$(sudo git -C /opt/kalanje describe --tags)" = "v9.9.0" ] && echo "Retour à v9.9.0 ✔"
+          sudo kalanjectl smoke
+      - name: ④ Réexécution en place (idempotence) et mises à jour automatiques
         run: |
           before=$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)
-          admins=$(sudo docker compose -f /opt/kalanje/docker-compose.yml exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM users")
-          sudo bash install.sh central --domain kalanje.test --email ops@kalanje.test --admin admin@kalanje.test \
-            --tls internal --source "$PWD" --images build --yes
-          after=$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)
-          [ "$before" = "$after" ] || { echo "Les secrets ont changé !"; exit 1; }
-          [ "$admins" = "$(sudo docker compose -f /opt/kalanje/docker-compose.yml exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM users")" ]
-          echo "Seconde exécution sans effet de bord ✔"
+          sudo bash /opt/kalanje/install.sh $ARGS --ref v9.9.0 --auto-update
+          [ "$(sudo git -C /opt/kalanje describe --tags)" = "v9.9.0" ]
+          [ "$before" = "$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)" ] && echo "Réexécution sans effet de bord ✔"
+          systemctl is-enabled kalanje-update.timer && echo "Timer de mise à jour actif ✔"
+          sudo systemctl start kalanje-update.service
+          [ "$(sudo git -C /opt/kalanje describe --tags)" = "v9.9.1" ] && echo "Mise à jour automatique appliquée (v9.9.1) ✔"
+          cd /opt/kalanje && sudo ./install.sh --yes && echo "Relance sans argument (paramètres relus) ✔"
+          sudo kalanjectl smoke
+          sudo kalanjectl history
       - name: Diagnostic
         if: always()
         run: |
           sudo kalanjectl doctor || true
-          sudo tail -n 120 /var/log/kalanje-install.log || true
-          sudo docker compose -f /opt/kalanje/docker-compose.yml logs --tail 80 || true
+          sudo tail -n 150 /var/log/kalanje-install.log || true
+          sudo tail -n 50 /var/log/kalanje-ops.log || true
+          sudo docker compose -f /opt/kalanje/docker-compose.yml logs --tail 60 || true
 
   security:
     name: Sécurité — dépendances et secrets

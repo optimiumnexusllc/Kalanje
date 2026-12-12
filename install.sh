@@ -1,33 +1,44 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════════════════
-#  Kalanjɛ — installateur tout-en-un
+#  Kalanjɛ — installateur tout-en-un (installation, mise à jour, mise en service)
 #
-#  Serveur central (VPS, une commande) :
+#  ① Une seule commande (le script clone lui-même le dépôt dans /opt/kalanje) :
 #    curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh | sudo bash -s -- \
 #      central --domain kalanje.com --email ops@kalanje.com --admin admin@kalanje.com
+#
+#  ② Ou depuis un clone git (le clone devient l'installation) :
+#    sudo git clone https://github.com/optimiumnexusllc/Kalanje.git /opt/kalanje
+#    cd /opt/kalanje && sudo ./install.sh central --domain kalanje.com --email ops@kalanje.com --admin admin@kalanje.com
+#
+#  ③ Assistant interactif : sudo ./install.sh   (sans argument)
 #
 #  Instance locale d'un établissement (commande fournie par la console › Synchronisation) :
 #    curl -fsSL …/install.sh | sudo bash -s -- edge --central https://api.kalanje.com --code KJ-XXXX-XXXX-XXXX-XXXX
 #
-#  Ce que fait l'installateur, de bout en bout :
-#    contrôles préalables (système, mémoire, disque, ports, DNS) · Docker · durcissement facultatif · code source ·
-#    secrets générés · enrôlement automatique (instance locale) · images publiées ou compilation · démarrage ·
-#    migrations · super-administrateur · sauvegardes chiffrées quotidiennes · surveillance et auto-réparation ·
-#    tests de fumée · récapitulatif. Il est IDEMPOTENT : le relancer met à jour sans toucher aux secrets ni aux données.
+#  Mises à jour : sudo kalanjectl update   (ou automatiques : --auto-update)
+#
+#  De bout en bout : contrôles (système, mémoire, disque, ports, DNS) · Docker · durcissement facultatif ·
+#  dépôt git (clonage, mise à jour, version stable ou main) · secrets générés · enrôlement automatique (instance
+#  locale) · images publiées ou compilation · démarrage · migrations · super-administrateur · sauvegardes
+#  chiffrées · surveillance et auto-réparation · mises à jour automatiques facultatives · tests de fumée ·
+#  historique. IDEMPOTENT : le relancer met à jour sans toucher aux secrets ni aux données.
 #
 #  Aide : install.sh --help        Simulation : install.sh … --dry-run
 # ════════════════════════════════════════════════════════════════════════════════════════
 set -Eeuo pipefail
 
-INSTALLER_VERSION="1.0.0"
+INSTALLER_VERSION="2.0.0"
 REPO_URL="${KALANJE_REPO_URL:-https://github.com/optimiumnexusllc/Kalanje.git}"
 LOG_FILE="/var/log/kalanje-install.log"
+CONF_FILE="/etc/kalanje.conf"
+STATE_DIR="/var/lib/kalanje"
+HISTORY_FILE="$STATE_DIR/history.log"
 
 # ─── Options ───
-MODE=""; DIR="/opt/kalanje"; REF="main"; SOURCE=""
+MODE=""; DIR="/opt/kalanje"; DIR_SET=0; REF=""; SOURCE=""; CHANNEL=""; AUTO_UPDATE=""; IN_PLACE=0; PREV_COMMIT=""
 DOMAIN=""; ACME_EMAIL=""; ADMIN_EMAIL=""; TLS="acme"
 CENTRAL=""; CODE=""; EDGE_IP=""; EDGE_HOST="kalanje.ecole"
-IMAGES="auto"; REGISTRY="ghcr.io/optimiumnexusllc"
+IMAGES="auto"; IMAGES_SET=0; REGISTRY="ghcr.io/optimiumnexusllc"
 HARDEN=0; SSH_USER=""; SSH_PORT="22"
 YES=0; DRY_RUN=0; SKIP_DNS=0; NO_SYSTEMD=0
 SMS_URL=""; SMS_TOKEN=""; SMS_SENDER=""; SMS_SENDER_API_URL=""
@@ -35,10 +46,13 @@ SMTP_HOST=""; SMTP_PORT=""; SMTP_USER=""; SMTP_PASS=""
 
 usage() {
   cat <<'TXT'
-Kalanjɛ — installateur tout-en-un
+Kalanjɛ — installateur tout-en-un (installation, mise à jour, mise en service)
 
+  install.sh                         assistant interactif
   install.sh central --domain <domaine> --email <email ACME> --admin <email super-admin> [options]
   install.sh edge    --central <https://api.domaine> --code <KJ-…> [--ip <IP>] [options]
+
+  Lancé depuis un clone git, ce clone devient l'installation (sinon le dépôt est cloné dans --dir).
 
 Serveur central
   --domain D            Domaine principal (DNS : D, admin.D, api.D, parents.D et *.D vers ce serveur)
@@ -56,8 +70,11 @@ Instance locale
   --host NOM            Nom local (défaut : kalanje.ecole)
 
 Commun
-  --dir D               Répertoire d'installation (défaut : /opt/kalanje)
-  --ref R               Version : branche ou étiquette git (défaut : main ; ex. v1.2.0)
+  --dir D               Répertoire d'installation (défaut : installation existante, clone courant ou /opt/kalanje)
+  --channel C           stable (dernière version publiée vX.Y.Z, défaut) ou main (développement)
+  --ref R               Version précise : étiquette (v1.2.0), branche ou commit (prioritaire sur --channel)
+  --auto-update         Mises à jour automatiques hebdomadaires (dimanche 03:30, sauvegarde et retour arrière)
+  --no-auto-update      Les désactiver (défaut : activées sur une instance locale, désactivées sur le central)
   --source CHEMIN       Utiliser une copie locale du code au lieu de git (tests, réseau coupé)
   --images auto|pull|build   Images publiées (pull), compilation locale (build) ou auto (défaut)
   --harden --ssh-user U [--ssh-port P]   Durcir le serveur (pare-feu, SSH par clé, fail2ban, mises à jour)
@@ -65,6 +82,7 @@ Commun
   --no-systemd          Ne pas installer les tâches planifiées (conteneurs, tests)
   --yes                 Aucune question
   --dry-run             Afficher ce qui serait fait, sans rien modifier
+  --version             Version de l'installateur
 TXT
 }
 
@@ -80,6 +98,7 @@ run()  { if (( DRY_RUN )); then printf '  %s[simulation]%s %s\n' "$D" "$N" "$*";
 on_error() {
   local code=$? line=${1:-?}
   printf '\n%s✘ Échec à l’étape %s (ligne %s, code %s).%s\n' "$R" "$STEP" "$line" "$code" "$N" >&2
+  history_log "échec (étape $STEP, ligne $line)"
   printf '  Journal complet : %s\n  Diagnostic     : kalanjectl doctor   (ou %s/ops/kalanjectl doctor)\n  L’installateur peut être relancé sans risque : il reprend là où il s’est arrêté.\n' "$LOG_FILE" "$DIR" >&2
   exit "$code"
 }
@@ -95,14 +114,19 @@ rand() { openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-"${1:-48}"; }
 
 # ─── Lecture des options ───
 parse_args() {
-  [[ $# -gt 0 ]] || { usage; exit 1; }
-  case "$1" in central|edge) MODE="$1"; shift ;; -h|--help) usage; exit 0 ;; *) usage; die "Premier argument attendu : central ou edge" ;; esac
+  if [[ $# -eq 0 ]]; then WIZARD=1; return; fi
+  case "$1" in
+    central|edge) MODE="$1"; shift ;; -h|--help) usage; exit 0 ;; --version) echo "$INSTALLER_VERSION"; exit 0 ;;
+    -*) ;;  # options sans mode : installation existante (mode relu) ou assistant
+    *) usage; die "Premier argument attendu : central ou edge" ;;
+  esac
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --domain) DOMAIN="${2,,}"; shift ;; --email) ACME_EMAIL="$2"; shift ;; --admin) ADMIN_EMAIL="${2,,}"; shift ;;
-      --tls) TLS="$2"; shift ;; --central) CENTRAL="${2%/}"; shift ;; --code) CODE="${2^^}"; shift ;;
-      --ip) EDGE_IP="$2"; shift ;; --host) EDGE_HOST="$2"; shift ;; --dir) DIR="$2"; shift ;; --ref) REF="$2"; shift ;;
-      --source) SOURCE="$2"; shift ;; --images) IMAGES="$2"; shift ;; --registry) REGISTRY="$2"; shift ;;
+      --tls) TLS="$2"; TLS_SET=1; shift ;; --central) CENTRAL="${2%/}"; shift ;; --code) CODE="${2^^}"; shift ;;
+      --ip) EDGE_IP="$2"; shift ;; --host) EDGE_HOST="$2"; shift ;; --dir) DIR="$2"; DIR_SET=1; shift ;; --ref) REF="$2"; shift ;; --channel) CHANNEL="$2"; shift ;;
+      --auto-update) AUTO_UPDATE=1 ;; --no-auto-update) AUTO_UPDATE=0 ;;
+      --source) SOURCE="$2"; shift ;; --images) IMAGES="$2"; IMAGES_SET=1; shift ;; --registry) REGISTRY="$2"; shift ;;
       --harden) HARDEN=1 ;; --ssh-user) SSH_USER="$2"; shift ;; --ssh-port) SSH_PORT="$2"; shift ;;
       --sms-url) SMS_URL="$2"; shift ;; --sms-token) SMS_TOKEN="$2"; shift ;; --sms-sender) SMS_SENDER="$2"; shift ;;
       --sms-sender-api) SMS_SENDER_API_URL="$2"; shift ;;
@@ -115,6 +139,80 @@ parse_args() {
   done
   [[ "$TLS" =~ ^(acme|internal)$ ]] || die "--tls : acme ou internal"
   [[ "$IMAGES" =~ ^(auto|pull|build)$ ]] || die "--images : auto, pull ou build"
+  [[ -z "$CHANNEL" || "$CHANNEL" =~ ^(stable|main)$ ]] || die "--channel : stable ou main"
+  [[ -n "$MODE" ]] || WIZARD=1
+}
+WIZARD=0; TLS_SET=0
+
+# ─── Assistant interactif (installateur lancé sans argument) ───
+wizard() {
+  [[ -r /dev/tty ]] || { usage; die "Aucun terminal : précisez les options (voir --help)"; }
+  printf '%sAssistant d’installation de Kalanjɛ%s\n' "$B" "$N"
+  local m yn
+  ask "Installer le serveur central (1) ou l'instance locale d'un établissement (2)" m 1
+  if [[ "$m" == 2 || "$m" == edge ]]; then
+    MODE=edge
+    ask "URL de l'API du serveur central" CENTRAL "https://api.kalanje.com"
+    ask "Code d'enrôlement (console › Synchronisation › Enrôler)" CODE; CODE="${CODE^^}"
+    ask "Mises à jour automatiques (recommandé dans un établissement) o/n" yn o; [[ "$yn" =~ ^[oOyY] ]] && AUTO_UPDATE=1 || AUTO_UPDATE=0
+  else
+    MODE=central
+    ask "Domaine principal (ex. kalanje.com)" DOMAIN; DOMAIN="${DOMAIN,,}"
+    ask "E-mail pour les certificats HTTPS" ACME_EMAIL "ops@$DOMAIN"
+    ask "E-mail du super-administrateur" ADMIN_EMAIL "admin@$DOMAIN"
+    ask "Certificats : acme (Let's Encrypt, production) ou internal (préproduction)" TLS acme
+    ask "URL de la passerelle SMS (vide pour plus tard)" SMS_URL ""
+    [[ -z "$SMS_URL" ]] || ask "Jeton de la passerelle SMS" SMS_TOKEN ""
+    ask "Durcir le serveur (pare-feu, SSH par clé, fail2ban) o/n" yn n
+    if [[ "$yn" =~ ^[oOyY] ]]; then HARDEN=1; ask "Utilisateur SSH (sudo, avec clé)" SSH_USER "${SUDO_USER:-}"; fi
+    ask "Mises à jour automatiques hebdomadaires o/n" yn n; [[ "$yn" =~ ^[oOyY] ]] && AUTO_UPDATE=1 || AUTO_UPDATE=0
+  fi
+}
+
+# ─── Configuration persistante, emplacement, version ───
+load_conf() { # valeurs de l'installation existante, sauf options explicites
+  [[ -r "$CONF_FILE" ]] || return 0
+  local k v
+  while IFS='=' read -r k v; do
+    case "$k" in
+      KALANJE_DIR) (( DIR_SET )) || { DIR="$v"; DIR_SET=2; } ;;
+      KALANJE_MODE) [[ -n "$MODE" ]] || MODE="$v" ;;
+      KALANJE_CHANNEL) [[ -n "$CHANNEL" ]] || CHANNEL="$v" ;;
+      KALANJE_AUTO_UPDATE) [[ -n "$AUTO_UPDATE" ]] || AUTO_UPDATE="$v" ;;
+      KALANJE_IMAGES) (( IMAGES_SET )) || IMAGES="$v" ;;
+      KALANJE_REPO) [[ -n "${KALANJE_REPO_URL:-}" ]] || REPO_URL="$v" ;;
+    esac
+  done < "$CONF_FILE"
+}
+
+detect_in_place() { # lancé depuis un clone git : ce clone devient l'installation
+  (( DIR_SET )) && { (( DIR_SET == 2 )) && info "Installation existante : $DIR (pour installer ailleurs : --dir)"; return 0; }
+  [[ -z "$SOURCE" ]] || return 0
+  local self="${BASH_SOURCE[0]:-}"
+  [[ -n "$self" && -f "$self" ]] || return 0
+  local root; root=$(cd "$(dirname "$self")" && pwd)
+  if [[ -d "$root/.git" && -f "$root/docker-compose.yml" && -f "$root/ops/kalanjectl" ]]; then
+    DIR="$root"; IN_PLACE=1
+  fi
+}
+
+origin_url() { if [[ -d "$DIR/.git" ]]; then git -C "$DIR" remote get-url origin 2>/dev/null || echo "$REPO_URL"; else echo "$REPO_URL"; fi; }
+
+resolve_ref() { # --ref explicite, sinon canal : stable = dernière étiquette vX.Y.Z publiée, main = branche main
+  case "$REF" in stable|latest) CHANNEL=stable; REF="" ;; esac
+  [[ -n "$REF" ]] && return 0
+  CHANNEL="${CHANNEL:-stable}"
+  if [[ "$CHANNEL" == main ]]; then REF=main; return 0; fi
+  local tag; tag=$(git ls-remote --tags --refs "$(origin_url)" 'v*' 2>/dev/null | awk -F/ '{print $NF}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+  if [[ -n "$tag" ]]; then REF="$tag"; info "Canal stable : dernière version publiée $tag"
+  else REF=main; info "Canal stable : aucune version publiée pour l'instant, branche main"; fi
+}
+
+history_log() { # date|opération|depuis|vers|résultat
+  (( DRY_RUN )) && return 0
+  mkdir -p "$STATE_DIR"
+  printf '%s|%s|%s|%s|%s\n' "$(date -Is)" "${KALANJE_ACTION:-installation}" "${PREV_COMMIT:--}" \
+    "$(git -C "$DIR" describe --tags --always 2>/dev/null || echo "${REF:-?}")" "$1" >> "$HISTORY_FILE" 2>/dev/null || true
 }
 
 COMPOSE_FILE=""
@@ -161,6 +259,17 @@ preflight() {
       else die "Port $p occupé par un autre service ($(ss -ltnpH "sport = :$p" | awk '{print $NF}' | head -1)). Libérez-le puis relancez."; fi
     else ok "Port $p libre"; fi
   done
+  # Installation existante : paramètres relus dans .env (relancer sans argument = mise à jour ou réparation)
+  if [[ $MODE == central ]]; then
+    [[ -n "$DOMAIN" ]] || DOMAIN="$(get_env DOMAIN)"
+    [[ -n "$ACME_EMAIL" ]] || ACME_EMAIL="$(get_env ACME_EMAIL)"
+    if (( ! TLS_SET )) && [[ "$(get_env KALANJE_TLS)" == local_certs ]]; then TLS=internal; fi
+    [[ -n "$ADMIN_EMAIL" || -z "$(get_env DOMAIN)" ]] || ADMIN_EMAIL="admin@$DOMAIN"   # super-administrateur existant : inchangé
+  else
+    [[ -n "$CENTRAL" ]] || CENTRAL="$(get_env CENTRAL_URL)"
+    [[ -n "$EDGE_IP" ]] || EDGE_IP="$(get_env EDGE_IP)"
+    [[ -z "$(get_env EDGE_HOST)" ]] || EDGE_HOST="$(get_env EDGE_HOST)"
+  fi
   if [[ $MODE == central ]]; then
     [[ -n "$DOMAIN" ]] || ask "Domaine principal (ex. kalanje.com)" DOMAIN
     [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "Domaine invalide : '$DOMAIN'"
@@ -242,24 +351,49 @@ harden() {
 }
 
 # ─── 4. Code source ───
+checkout_ref() {
+  if (( DRY_RUN )); then info "[simulation] git checkout $REF"; return 0; fi
+  if git -C "$DIR" show-ref --verify --quiet "refs/remotes/origin/$REF"; then git -C "$DIR" checkout --quiet --force -B "$REF" "origin/$REF"
+  elif git -C "$DIR" show-ref --verify --quiet "refs/tags/$REF"; then git -C "$DIR" checkout --quiet --force --detach "refs/tags/$REF"
+  else git -C "$DIR" checkout --quiet --force --detach "$REF" || die "Version introuvable : $REF"; fi
+}
+
 fetch_source() {
-  step "Code de la plateforme ($REF)"
+  # Un dépôt cloné par un autre utilisateur (sudo ./install.sh) doit rester utilisable par root
+  (( DRY_RUN )) || git config --global --get-all safe.directory 2>/dev/null | grep -qxF "$DIR" || git config --global --add safe.directory "$DIR" 2>/dev/null || true
+  resolve_ref
+  step "Code de la plateforme ($REF, dépôt $(origin_url))"
   if [[ -n "$SOURCE" && "$(readlink -f "$SOURCE")" == "$(readlink -f "$DIR" 2>/dev/null)" ]]; then
     ok "Code déjà en place ($DIR)"
   elif [[ -n "$SOURCE" ]]; then
     run mkdir -p "$DIR"
     if (( ! DRY_RUN )); then tar -C "$SOURCE" --exclude=node_modules --exclude=.git --exclude=dist --exclude=.env -cf - . | tar -C "$DIR" -xf -; fi
-    ok "Copié depuis $SOURCE"
+    ok "Copié depuis $SOURCE (sans git : mises à jour par --source)"
   elif [[ -d "$DIR/.git" ]]; then
-    run git -C "$DIR" fetch --quiet --tags --force origin
-    run git -C "$DIR" checkout --quiet --force "$REF"
-    if git -C "$DIR" show-ref --verify --quiet "refs/remotes/origin/$REF"; then run git -C "$DIR" reset --quiet --hard "origin/$REF"; fi
-    ok "Mis à jour : $(git -C "$DIR" describe --tags --always 2>/dev/null)"
+    PREV_COMMIT=$(git -C "$DIR" describe --tags --always 2>/dev/null || true)
+    run git -C "$DIR" fetch --quiet --tags --force --prune origin
+    if [[ -n "$(git -C "$DIR" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+      warn "Modifications locales dans $DIR : code conservé tel quel (git -C $DIR stash pour les mettre de côté, puis relancer)"
+    else
+      checkout_ref
+    fi
+    local now; now=$(git -C "$DIR" describe --tags --always 2>/dev/null || echo "$REF")
+    if [[ "$now" == "$PREV_COMMIT" ]]; then ok "Déjà à jour : $now$( (( IN_PLACE )) && echo ' (clone courant)')"
+    else ok "Version : $now (précédente : ${PREV_COMMIT:-aucune})"; fi
+  elif [[ -d "$DIR" && -n "$(ls -A "$DIR" 2>/dev/null)" ]]; then
+    # Ancienne installation sans git (copie) : conversion en dépôt git ; .env et données conservés
+    local tmp; tmp=$(mktemp -d)
+    run git clone --quiet --no-checkout "$REPO_URL" "$tmp/depot"
+    run mv "$tmp/depot/.git" "$DIR/.git"
+    run git -C "$DIR" fetch --quiet --tags origin
+    checkout_ref
+    ok "Installation convertie en dépôt git ($REPO_URL)"
   else
-    run git clone --quiet --depth 50 --branch "$REF" "$REPO_URL" "$DIR"
-    ok "Récupéré : $REPO_URL"
+    run git clone --quiet "$REPO_URL" "$DIR"
+    checkout_ref
+    ok "Dépôt cloné : $REPO_URL → $DIR ($(git -C "$DIR" describe --tags --always 2>/dev/null || echo "$REF"))"
   fi
-  (( DRY_RUN )) || chmod 755 "$DIR"/ops/*.sh "$DIR/ops/kalanjectl" 2>/dev/null || true
+  (( DRY_RUN )) || chmod 755 "$DIR/install.sh" "$DIR"/ops/*.sh "$DIR/ops/kalanjectl" 2>/dev/null || true
 }
 
 # ─── 5. Configuration et secrets ───
@@ -358,7 +492,9 @@ system_integration() {
   step "Exploitation automatisée"
   run ln -sf "$DIR/ops/kalanjectl" /usr/local/bin/kalanjectl
   if (( ! DRY_RUN )); then
-    printf 'KALANJE_DIR=%s\nKALANJE_MODE=%s\nKALANJE_COMPOSE=%s\n' "$DIR" "$MODE" "$COMPOSE_FILE" > /etc/kalanje.conf
+    mkdir -p "$STATE_DIR"
+    printf 'KALANJE_DIR=%s\nKALANJE_MODE=%s\nKALANJE_COMPOSE=%s\nKALANJE_CHANNEL=%s\nKALANJE_AUTO_UPDATE=%s\nKALANJE_IMAGES=%s\nKALANJE_REPO=%s\n' \
+      "$DIR" "$MODE" "$COMPOSE_FILE" "${CHANNEL:-stable}" "$AUTO_UPDATE" "$IMAGES" "$(origin_url)" > "$CONF_FILE"
   fi
   ok "Commande kalanjectl installée (status, update, backup, restore, doctor, smoke…)"
   if (( NO_SYSTEMD )) || ! command -v systemctl >/dev/null || [[ ! -d /run/systemd/system ]]; then warn "systemd absent : tâches planifiées non installées"; return; fi
@@ -428,6 +564,36 @@ ROT
     systemctl start kalanje-backup.timer kalanje-health.timer
   fi
   ok "Démarrage automatique, sauvegarde chiffrée quotidienne ($backup_time), surveillance toutes les 5 min"
+  if [[ "$AUTO_UPDATE" == 1 ]]; then
+    unit kalanje-update.service <<UNIT
+[Unit]
+Description=Kalanjɛ — mise à jour automatique (sauvegarde, mise à jour, tests, retour arrière si échec)
+After=network-online.target docker.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kalanjectl update --auto
+TimeoutStartSec=3600
+UNIT
+    unit kalanje-update.timer <<UNIT
+[Unit]
+Description=Kalanjɛ — mise à jour automatique hebdomadaire
+[Timer]
+OnCalendar=Sun *-*-* 03:30
+RandomizedDelaySec=45m
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+    (( DRY_RUN )) || { systemctl daemon-reload; systemctl enable --now kalanje-update.timer >/dev/null 2>&1; }
+    ok "Mises à jour automatiques : chaque dimanche vers 03:30 (canal ${CHANNEL:-stable}), avec sauvegarde et retour arrière"
+  else
+    if (( ! DRY_RUN )) && [[ -f /etc/systemd/system/kalanje-update.timer ]]; then
+      systemctl disable --now kalanje-update.timer >/dev/null 2>&1 || true
+      rm -f /etc/systemd/system/kalanje-update.timer /etc/systemd/system/kalanje-update.service; systemctl daemon-reload
+    fi
+    info "Mises à jour automatiques désactivées (manuelles : kalanjectl update ; activer : --auto-update)"
+  fi
 }
 
 edge_finish() {
@@ -471,13 +637,19 @@ summary() {
     printf '  Certificat à installer sur chaque poste : http://%s/kalanje-racine.crt\n' "$EDGE_IP"
     printf '\n  Pensez à réserver l’adresse %s dans le routeur (DHCP) et à brancher le mini-PC sur un onduleur.\n' "$EDGE_IP"
   fi
-  printf '\n  Exploitation : kalanjectl status | update | backup | restore | doctor | smoke | logs\n'
-  printf '  Secrets      : %s/.env (root uniquement)   Journal : %s\n' "$DIR" "$LOG_FILE"
+  printf '\n  Version      : %s (canal %s)   Mises à jour automatiques : %s\n' "$(git -C "$DIR" describe --tags --always 2>/dev/null || echo "$REF")" "${CHANNEL:-stable}" "$([[ "$AUTO_UPDATE" == 1 ]] && echo 'activées (dimanche 03:30)' || echo 'désactivées')"
+  printf '  Exploitation : kalanjectl status | update [--check] | rollback | backup | restore | doctor | history\n'
+  printf '  Code         : %s (dépôt git)   Secrets : %s/.env (root)   Journal : %s\n' "$DIR" "$DIR" "$LOG_FILE"
   printf '%s%s%s\n' "$G" "$line" "$N"
 }
 
 main() {
   parse_args "$@"
+  load_conf
+  (( WIZARD )) && [[ -z "$MODE" ]] && wizard
+  [[ -n "$MODE" ]] || { usage; die "Précisez central ou edge"; }
+  [[ -n "$AUTO_UPDATE" ]] || { [[ $MODE == edge ]] && AUTO_UPDATE=1 || AUTO_UPDATE=0; }
+  detect_in_place
   if (( ! DRY_RUN )); then mkdir -p "$(dirname "$LOG_FILE")"; exec > >(tee -a "$LOG_FILE") 2>&1; fi
   printf '%sKalanjɛ — installateur tout-en-un %s · mode %s%s%s\n' "$B" "$INSTALLER_VERSION" "$MODE" "$( (( DRY_RUN )) && echo ' · SIMULATION' )" "$N"
   preflight
@@ -492,6 +664,7 @@ main() {
   system_integration
   edge_finish
   smoke
+  history_log "succès"
   summary
 }
 

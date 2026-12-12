@@ -253,32 +253,41 @@ npm test   # 66 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, syn
 
 ## 🌍 Mise en production
 
-**Une commande, de la machine vierge à la plateforme en ligne** : contrôles (système, DNS, ports), Docker, durcissement, secrets,
-images, base de données, super-administrateur, HTTPS, sauvegardes chiffrées quotidiennes, surveillance avec redémarrage automatique
-et tests de fumée.
+**Une commande, de la machine vierge à la plateforme en ligne** : contrôles (système, DNS, ports), Docker, durcissement, dépôt git,
+secrets, images, base de données, super-administrateur, HTTPS, sauvegardes chiffrées quotidiennes, surveillance avec redémarrage
+automatique, mises à jour automatiques facultatives et tests de fumée. Le relancer met à jour sans toucher aux secrets ni aux données.
 
 ```bash
-# Serveur central
+# Serveur central : une commande (le dépôt est cloné dans /opt/kalanje)…
 curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh | sudo bash -s -- \
   central --domain kalanje.com --email ops@kalanje.com --admin admin@kalanje.com
+
+# … ou depuis un clone git (ou sans argument : assistant interactif)
+sudo git clone https://github.com/optimiumnexusllc/Kalanje.git /opt/kalanje
+cd /opt/kalanje && sudo ./install.sh central --domain kalanje.com --email ops@kalanje.com --admin admin@kalanje.com
 
 # Instance locale d'un établissement : commande prête à copier dans la console (Synchronisation › Enrôler)
 curl -fsSL …/install.sh | sudo bash -s -- edge --central https://api.kalanje.com --code KJ-XXXX-XXXX-XXXX-XXXX
 
-# Ensuite
-sudo kalanjectl status | update | backup | restore | doctor | smoke | logs
+# Mises à jour et exploitation
+sudo kalanjectl update --check     # nouvelle version publiée ?
+sudo kalanjectl update             # sauvegarde → mise à jour → tests, retour arrière automatique si échec
+sudo kalanjectl rollback           # revenir à la version précédente
+sudo kalanjectl status | doctor | backup | restore | history | logs
 ```
+
+Runbook complet, avec toutes les commandes : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
 <img src="docs/captures/26-enrolement-instance-locale.png" alt="Enrôlement d'une instance locale : commande prête à copier" width="100%">
 
 
 | Cible | Commande | Guide |
 |---|---|---|
-| Serveur central (VPS) | `install.sh central …` | [Déploiement, partie A](docs/DEPLOIEMENT.md#a-serveur-central-vps) |
-| Instance locale (établissement) | `install.sh edge --code KJ-…` | [Déploiement, partie B](docs/DEPLOIEMENT.md#b-instance-locale-établissement) |
-| Mise à jour, sauvegarde, diagnostic | `kalanjectl update · backup · doctor` | [Déploiement, partie C](docs/DEPLOIEMENT.md#c-exploitation-au-quotidien--kalanjectl) |
-| Publication d’une version | `git tag v1.2.0 && git push --tags` | [Déploiement, partie F](docs/DEPLOIEMENT.md#f-publication-dune-version) |
-| Application mobile | `npx eas-cli build -p android` | [Déploiement, partie C](docs/DEPLOIEMENT.md#c-application-mobile) |
+| Serveur central (VPS) | `install.sh central …` | [Déploiement, partie 3](docs/DEPLOIEMENT.md#3-installer-le-serveur-central) |
+| Instance locale (établissement) | `install.sh edge --code KJ-…` | [Déploiement, partie 6](docs/DEPLOIEMENT.md#6-instance-locale-dun-établissement) |
+| Mise à jour, retour arrière, diagnostic | `kalanjectl update · rollback · doctor` | [Déploiement, partie 7](docs/DEPLOIEMENT.md#7-mises-à-jour) |
+| Publication d’une version | `git tag v1.2.0 && git push --tags` | [Déploiement, partie 13](docs/DEPLOIEMENT.md#13-publier-une-version) |
+| Application mobile | `npx eas-cli build -p android` | [Déploiement, partie 14](docs/DEPLOIEMENT.md#14-application-mobile) |
 | Super-administrateur supplémentaire | `kalanjectl create-admin <email>` | |
 
 ## 📚 Documentation
