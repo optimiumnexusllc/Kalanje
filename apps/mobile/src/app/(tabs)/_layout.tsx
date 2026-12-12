@@ -5,14 +5,15 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useChildren } from '../../lib/children';
 import { C } from '../../components/ui';
+import { BRAND } from '../../lib/brand';
 
 function HeaderActions() {
   const n = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number }>('/notifications'), refetchInterval: 60_000 });
   return (
     <View style={{ flexDirection: 'row', gap: 16, marginRight: 14 }}>
-      <Pressable onPress={() => router.push('/annonces')} accessibilityLabel="Annonces"><Ionicons name="megaphone-outline" size={22} color="white" /></Pressable>
+      <Pressable onPress={() => router.push('/annonces')} accessibilityLabel="Annonces"><Ionicons name="megaphone-outline" size={22} color={C.onBrand} /></Pressable>
       <Pressable onPress={() => router.push('/notifications')} accessibilityLabel="Notifications">
-        <Ionicons name="notifications-outline" size={22} color="white" />
+        <Ionicons name="notifications-outline" size={22} color={C.onBrand} />
         {!!n.data?.unread && <View style={{ position: 'absolute', right: -3, top: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent }} />}
       </Pressable>
     </View>
@@ -27,10 +28,10 @@ export default function TabsLayout() {
   const icon = (name: keyof typeof Ionicons.glyphMap) => ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={name} size={size} color={color as string} />;
   return (
     <Tabs screenOptions={{
-      headerStyle: { backgroundColor: C.brand }, headerTintColor: 'white', headerTitleStyle: { fontWeight: '600' }, headerRight: () => <HeaderActions />,
+      headerStyle: { backgroundColor: C.brand }, headerTintColor: C.onBrand, headerTitleStyle: { fontWeight: '600' }, headerRight: () => <HeaderActions />,
       tabBarActiveTintColor: C.brand600, tabBarInactiveTintColor: C.faint, tabBarLabelStyle: { fontSize: 11 },
     }}>
-      <Tabs.Screen name="index" options={{ title: 'Accueil', headerTitle: 'Kalanje', tabBarIcon: icon('home-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'Accueil', headerTitle: BRAND.shortName, tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="notes" options={{ title: 'Notes', headerTitle: 'Résultats', tabBarIcon: icon('school-outline'), ...off('grades') }} />
       <Tabs.Screen name="devoirs" options={{ title: 'Devoirs', tabBarIcon: icon('book-outline'), ...off('homework') }} />
       <Tabs.Screen name="horaires" options={{ title: 'Horaires', headerTitle: 'Emploi du temps', tabBarIcon: icon('calendar-outline'), ...off('timetable') }} />

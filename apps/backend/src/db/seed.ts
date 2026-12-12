@@ -310,11 +310,13 @@ export async function seedDatabase(opts: { quiet?: boolean } = {}) {
   ]);
 
   // ─── Autres types d'établissements : médersa et centre de formation ───
+  const provisioned: Record<string, string> = {};
   for (const def of [
     { name: 'Médersa Nour Al-Ilm', code: 'MNI', slug: 'medersa-nour', type: 'FRANCO_ARABE' as const, city: 'Bamako — Médina Coura', admin: 'direction@medersa-nour.ml', cls: ['7e année A', '7e année'] },
     { name: 'Centre de Formation Professionnelle Sabati', code: 'CFS', slug: 'cfp-sabati', type: 'CENTRE_FORMATION' as const, city: 'Ségou', admin: 'direction@cfp-sabati.ml', cls: ['CAP Électricité 1', 'CAP 1re année'] },
   ]) {
     const r = await provisionSchool(db, { name: def.name, code: def.code, slug: def.slug, type: def.type, city: def.city }, 2026);
+    provisioned[def.code] = r.school.id;
     await db.insert(S.users).values({ schoolId: r.school.id, role: 'SCHOOL_ADMIN', firstName: 'Directeur', lastName: def.code, email: def.admin, passwordHash: pw.dir, mustChangePassword: false });
     const [cls] = await db.insert(S.classes).values({ schoolId: r.school.id, yearId: r.year.id, name: def.cls[0], level: def.cls[1] }).returning();
     await db.insert(S.classSubjects).values(r.subjects.map((sub) => ({ classId: cls.id, subjectId: sub.id, coefficient: 2 })));
@@ -323,6 +325,27 @@ export async function seedDatabase(opts: { quiet?: boolean } = {}) {
       gender: i % 2 ? 'F' : 'M', classId: cls.id,
     })));
   }
+
+  // ─── Marque blanche : chaque établissement peut porter sa propre identité ───
+  const brands = await db.insert(S.brandings).values([
+    { schoolId: schoolB.id, version: 1, config: {
+      identity: { productName: 'Étoiles Connect', shortName: 'Étoiles', tagline: 'Former pour briller' },
+      colors: { primary: '#3730a3', accent: '#f59e0b', sidebarStyle: 'brand', background: '#f8fafc' },
+      typography: { font: 'Poppins', headingFont: 'Poppins' }, shape: { radius: 'xl' },
+      login: { layout: 'centered', headline: 'Former pour briller — l’espace numérique des Étoiles' },
+      documents: { headerStyle: 'minimal', signatoryName: 'Ousmane DIABATÉ', signatoryTitle: 'Le Directeur' },
+      communications: { smsSender: 'LesEtoiles', smsSignature: 'École Les Étoiles' },
+      pwa: { name: 'Étoiles Connect — Parents', shortName: 'Étoiles', themeColor: '#312e81' },
+    } },
+    { schoolId: provisioned.MNI, version: 1, config: {
+      identity: { productName: 'Nour Connect', shortName: 'Nour', tagline: 'Le savoir est lumière' },
+      colors: { primary: '#166534', accent: '#ca8a04', sidebarStyle: 'light', background: '#f7fbf7' },
+      typography: { font: 'Source Sans 3', headingFont: 'Source Sans 3' },
+      documents: { headerStyle: 'classic', signatoryTitle: 'Le Directeur de la médersa' },
+      communications: { smsSender: 'MedersaNour' },
+    } },
+  ]).returning();
+  await db.insert(S.brandingHistory).values(brands.map((b) => ({ brandingId: b.id, schoolId: b.schoolId, version: 1, config: b.config })));
 
   log('✔ Données de démonstration créées');
   log('  Super-admin     : admin@kalanje.com / Admin@2026');

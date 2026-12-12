@@ -38,6 +38,15 @@ Chaque établissement choisit son mode :
 | Application | Les contrôles d'accès fins restent dans le code : le parent voit seulement ses enfants, l'enseignant seulement ses classes. |
 | Environnement | Chaque établissement a un type (fondamental, lycée, franco-arabe/médersa, centre de formation, supérieur, préscolaire, complexe) qui fixe le barème (/10 ou /20), le découpage en trimestres ou semestres, les libellés (élève/apprenant, classe/promotion), les matières du programme (avec intitulés arabes), les langues, les modules actifs, la couleur et l'adresse `slug.kalanje.com`. |
 
+## Marque blanche
+
+Le thème effectif d'un établissement est calculé par le serveur en fusionnant trois niveaux : valeurs Kalanjɛ, marque de la plateforme,
+marque de l'établissement (dans la limite des droits accordés par la plateforme). Il est servi par `GET /api/public/theme`
+(palette de 11 nuances, contrastes vérifiés, URL des images) et traduit côté interface en variables CSS (`--color-brand-*`,
+`--radius-*`, `--spacing`, `--font-sans`…) consommées par Tailwind. Le même thème pilote les PDF (en-tête, logo, signature, cachet),
+les SMS (expéditeur, signature), les e-mails, le manifeste PWA et l'application mobile. Les tables `brandings`, `branding_history`,
+`brand_assets` et `custom_domains` sont cloisonnées par RLS et synchronisées vers les instances locales. Détails : [MARQUE_BLANCHE.md](MARQUE_BLANCHE.md).
+
 ## Synchronisation hybride
 
 1. **Capture** : une fonction déclenchée par PostgreSQL inscrit chaque écriture de 25 tables métier dans `sync_log` (ligne complète, horodatage, nœud d'origine). Le code applicatif n'a rien à faire de plus.

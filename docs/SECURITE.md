@@ -25,6 +25,22 @@ Principe : **défense en profondeur**. Chaque couche suppose que la précédente
 
 Les tâches système (migrations, synchronisation, envoi des notifications) utilisent un rôle propriétaire distinct, jamais exposé aux requêtes des utilisateurs.
 
+**Comptes parents partagés entre établissements.** Un même parent peut avoir des enfants dans plusieurs écoles. Pour qu'une école ne puisse pas
+s'emparer de ce compte (et accéder aux enfants inscrits ailleurs) :
+
+- la recherche d'un parent existant renvoie une identité **masquée** quand il est suivi par une autre école ;
+- le rattachement d'un tel compte exige le **code d'accord** à 6 chiffres envoyé sur le téléphone du parent (15 minutes, 5 essais, usage unique) ;
+- la réinitialisation du mot de passe et la modification du téléphone, de l'e-mail ou de l'activation sont **refusées** à une école seule :
+  le parent utilise « Mot de passe oublié » (code reçu sur son propre téléphone) ou le super-administrateur intervient.
+
+**Intégrité pédagogique et financière.**
+
+- Une période clôturée fige les notes, les évaluations et les appréciations ; seule l'administration peut corriger, et chaque correction est tracée.
+- Le barème d'une évaluation ne peut pas descendre sous une note déjà saisie.
+- Une annonce ne peut pas être élargie après publication au-delà de ce que son auteur pouvait cibler.
+- Un paiement ne peut viser qu'un frais de l'établissement concernant l'élève ; la numérotation des reçus est sérialisée (aucun doublon, même avec plusieurs caisses).
+- Les ressources programmées (corrigés, sujets) et leurs pièces jointes restent invisibles des familles avant leur date de publication.
+
 ## 3. Traçabilité
 
 - Journal d'audit de toutes les actions sensibles : connexions et échecs, modification d'une note publiée (ancienne et nouvelle valeur), paiements, rattachements, double authentification, synchronisation.
@@ -38,6 +54,8 @@ Les tâches système (migrations, synchronisation, envoi des notifications) util
 - **Contrôle de la signature binaire** : un exécutable renommé en `.pdf` est refusé.
 - Noms aléatoires (UUID) et extension imposée par le type. Le chemin de stockage est validé, ce qui empêche toute remontée d'arborescence.
 - Fichiers servis uniquement après contrôle d'accès, avec `Content-Security-Policy: sandbox` et `nosniff`.
+- Les envois sont reçus **avant** l'ouverture de la transaction : un envoi lent (réseau mobile) n'immobilise pas de connexion à la base.
+- Exports CSV protégés contre l'injection de formules (cellules commençant par `=`, `+`, `-`, `@` neutralisées).
 
 ## 5. Transport et en-têtes
 
@@ -49,15 +67,27 @@ Les tâches système (migrations, synchronisation, envoi des notifications) util
 ## 6. Synchronisation
 
 - Chaque instance locale possède un jeton unique de 320 bits, affiché une seule fois et stocké haché. Il est révocable immédiatement en cas de vol du matériel.
-- Périmètre vérifié côté central pour **chaque** changement reçu :
-  - établissement de l'instance uniquement ;
-  - pas de compte super-admin, pas de personnel d'une autre école ;
-  - pas de changement de rôle, pas d'origine usurpée.
+- Périmètre vérifié côté central pour **chaque** changement reçu (les déclencheurs et clés étrangères étant suspendus pendant l'application, ces contrôles sont la barrière) :
+  - la clé annoncée est bien celle de la ligne écrite ;
+  - la ligne existante, si elle existe, appartient à l'établissement de l'instance ;
+  - **chaque clé étrangère** désigne une ligne du même établissement (ou une ligne acceptée dans le même lot) ; un rattachement parent ne peut viser qu'un compte parent ;
+  - pas de compte super-admin, pas de personnel d'une autre école, pas de changement de rôle, pas d'origine usurpée ;
+  - l'identité d'un parent créé par une autre école (téléphone, e-mail, mot de passe, double authentification) n'est pas modifiable ;
+  - le journal d'audit est en ajout seul ; un chemin de fichier ne peut ni être réutilisé ni changer.
 
-  Les refus sont journalisés.
+  Les refus sont journalisés dans les conflits de synchronisation.
+- Seuls les comptes **parents** liés à l'établissement descendent vers une instance locale, jamais un compte d'administration d'une autre école.
 - Liste blanche des tables, clés validées (UUID) et requêtes paramétrées.
 
-## 7. Infrastructure
+## 7. Marque blanche
+
+- Images de marque : PNG, JPEG, WebP ou ICO uniquement, type déterminé par la signature binaire (le SVG, qui peut contenir du script, est refusé), taille limitée, servies avec `nosniff` et `CSP: sandbox`.
+- CSS personnalisé assaini côté serveur (`@import`, `url()`, expressions, `javascript:` retirés), désactivé par défaut pour les établissements.
+- Domaines personnalisés : certificat émis uniquement après preuve de propriété (enregistrement TXT) ; les sous-domaines de la plateforme sont refusés.
+- Les droits fixés par la plateforme sont appliqués par le serveur ; la signature et le cachet ne figurent jamais dans le thème public.
+- Voir [Marque blanche](MARQUE_BLANCHE.md#5-sécurité).
+
+## 8. Infrastructure
 
 - Conteneurs non-root, système de fichiers en lecture seule, `no-new-privileges`, toutes les capacités Linux retirées.
 - Base de données sur un réseau Docker **interne** (jamais exposée).
@@ -65,13 +95,13 @@ Les tâches système (migrations, synchronisation, envoi des notifications) util
 - Sauvegardes quotidiennes **chiffrées** (AES-256, PBKDF2 600 000 itérations), rotation sur 30 jours, copie hors site possible (rclone).
 - Démarrage refusé en production si un secret est faible ou absent.
 
-## 8. Chaîne logicielle (GitHub)
+## 9. Chaîne logicielle (GitHub)
 
 - Intégration continue : tests de sécurité, de RLS et de synchronisation sur une vraie base PostgreSQL à chaque commit.
 - CodeQL (analyse statique `security-extended`), `npm audit`, Gitleaks (secrets commités), Dependabot.
 - Politique de divulgation responsable : [SECURITY.md](../SECURITY.md).
 
-## 9. Protection des données personnelles (Mali)
+## 10. Protection des données personnelles (Mali)
 
 - Minimisation : un enseignant ne voit pas le téléphone des parents, et un administrateur ne voit pas les enfants d'un parent scolarisés dans une autre école.
 - Les données d'un établissement ne quittent jamais son périmètre, y compris sur son instance locale.

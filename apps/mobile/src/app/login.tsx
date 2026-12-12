@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Button, C, ErrorText, s, T } from '../components/ui';
+import { BRAND } from '../lib/brand';
 
 export default function Login() {
   const { login, verifyMfa } = useAuth();
@@ -28,9 +29,12 @@ export default function Login() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.brand }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 56 }}>
-          <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="school" size={40} color={C.accent} /></View>
-          <Text style={{ color: 'white', fontSize: 30, fontWeight: '700', marginTop: 12 }}>Kalanje</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.75)', marginTop: 4, textAlign: 'center' }}>La scolarité de tous vos enfants,{'\n'}dans votre poche.</Text>
+          <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+            {BRAND.logo ? <Image source={{ uri: BRAND.logo }} style={{ width: 52, height: 52 }} resizeMode="contain" /> : <Ionicons name="school" size={40} color={C.accent} />}
+          </View>
+          <Text style={{ color: C.onBrand, fontSize: 28, fontWeight: '700', marginTop: 12, textAlign: 'center', paddingHorizontal: 24 }}>{BRAND.schoolName ?? BRAND.productName}</Text>
+          {!!BRAND.schoolName && <Text style={{ color: C.onBrand, opacity: 0.8, marginTop: 2 }}>{BRAND.productName}</Text>}
+          <Text style={{ color: C.onBrand, opacity: 0.75, marginTop: 4, textAlign: 'center', paddingHorizontal: 32 }}>{BRAND.welcome}</Text>
         </View>
         <View style={{ backgroundColor: 'white', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, gap: 14, paddingBottom: 40 }}>
           <T size={20} bold>{mode === 'login' ? 'Connexion parent' : 'Mot de passe oublié'}</T>
@@ -43,6 +47,8 @@ export default function Login() {
           <Button title={mode === 'login' ? 'Se connecter' : mode === 'forgot' ? 'Recevoir un code' : 'Valider'} icon={mode === 'login' ? 'log-in-outline' : undefined} onPress={submit} loading={busy} disabled={!identifier} />
           <Pressable onPress={() => { setMode(mode === 'login' ? 'forgot' : 'login'); setError(null); setInfo(''); }}><Text style={{ color: C.brand600, textAlign: 'center', fontWeight: '500' }}>{mode === 'login' ? 'Mot de passe oublié ?' : 'Retour'}</Text></Pressable>
           <T muted size={12} style={{ textAlign: 'center' }}>Vos identifiants vous sont remis par l’école de votre enfant.</T>
+          {!!BRAND.supportPhone && <Pressable onPress={() => Linking.openURL(`tel:${BRAND.supportPhone!.replace(/\s/g, '')}`)}><T muted size={12} style={{ textAlign: 'center' }}>Assistance : {BRAND.supportPhone}</T></Pressable>}
+          {BRAND.showPoweredBy && BRAND.productName !== 'Kalanjɛ' && <T muted size={11} style={{ textAlign: 'center' }}>Propulsé par Kalanjɛ</T>}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

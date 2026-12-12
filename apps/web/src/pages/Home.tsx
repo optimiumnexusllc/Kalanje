@@ -108,7 +108,7 @@ export function HomePage() {
       )}
       <section className="mt-8">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 font-semibold"><Megaphone className="size-4 text-brand-600" />Annonces {data.unreadAnnouncements > 0 && <span className="whitespace-nowrap rounded-full bg-accent px-2 text-xs text-brand-900">{data.unreadAnnouncements} nouvelle(s)</span>}</h2>
+          <h2 className="flex items-center gap-2 font-semibold"><Megaphone className="size-4 text-brand-600" />Annonces {data.unreadAnnouncements > 0 && <span className="whitespace-nowrap rounded-full bg-accent px-2 text-xs text-on-accent">{data.unreadAnnouncements} nouvelle(s)</span>}</h2>
           <Link to="/annonces" className="flex shrink-0 items-center text-sm font-medium text-brand-600">Tout voir<ChevronRight className="size-4" /></Link>
         </div>
         <div className="space-y-2">

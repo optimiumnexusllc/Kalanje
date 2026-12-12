@@ -4,29 +4,11 @@ import { KeyRound, LogIn } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api, getSession, setSession } from '../lib/api';
 import { ErrorBox, Field } from '../components/ui';
+import { AuthShell } from '../components/AuthShell';
+import { useBrand } from '../lib/brand';
 
 function Shell({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle: string }) {
-  return (
-    <div className="grid min-h-full lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-brand-900 p-12 text-white lg:flex">
-        <div className="flex items-center gap-3"><img src="/logo.svg" className="size-10" alt="" /><span className="text-xl font-semibold">Kalanje</span></div>
-        <div className="relative z-10 max-w-md">
-          <h2 className="text-3xl font-semibold leading-tight">L’école, les parents et les élèves, ensemble.</h2>
-          <p className="mt-4 text-brand-100/80">Écoles fondamentales, lycées, médersas et centres de formation : notes, bulletins, absences, frais et communication avec les familles, même sans connexion Internet.</p>
-        </div>
-        <div className="text-xs text-brand-100/60">© {new Date().getFullYear()} Kalanje · Bamako, Mali</div>
-        <div className="absolute -bottom-24 -right-24 size-96 rounded-full bg-brand-600/40" />
-        <div className="absolute -right-10 top-24 size-40 rounded-full bg-accent/20" />
-      </div>
-      <div className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm">
-          <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-          <p className="mt-1 mb-6 text-sm text-slate-500">{subtitle}</p>
-          {children}
-        </div>
-      </div>
-    </div>
-  );
+  return <AuthShell theme={useBrand()} title={title} subtitle={subtitle}>{children}</AuthShell>;
 }
 
 export function LoginPage() {

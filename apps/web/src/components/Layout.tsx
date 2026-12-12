@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth';
 import { useChildren } from '../lib/children';
 import { api, fetchBlobUrl } from '../lib/api';
 import type { Child } from '../lib/types';
+import { BrandMark, useBrand } from '../lib/brand';
 
 export const CHILD_COLORS = ['#047857', '#db2777', '#b7791f', '#2563eb', '#7c3aed', '#0891b2'];
 
@@ -52,6 +53,7 @@ const TABS = [
 export function Layout() {
   const { user, logout } = useAuth();
   const { current } = useChildren();
+  const brand = useBrand();
   const tabs = TABS.filter((t) => !('module' in t) || current?.school.modules?.[t.module as string] !== false);
   const nav = useNavigate();
   const loc = useLocation();
@@ -69,24 +71,24 @@ export function Layout() {
 
   return (
     <div className="flex min-h-full flex-col pb-20 md:pb-0">
-      <header className="sticky top-0 z-30 bg-brand-900 text-white shadow">
+      <header className="sticky top-0 z-30 bg-sidebar text-sidebar-fg shadow">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <NavLink to="/" className="flex items-center gap-2"><img src="/logo.svg" className="size-8" alt="" /><span className="text-lg font-semibold">Kalanje</span></NavLink>
+          <NavLink to="/" className="flex min-w-0 items-center gap-2"><BrandMark onDark={brand.sidebar.foreground === '#ffffff'} /><span className="truncate text-lg font-semibold font-heading">{brand.identity.shortName}</span></NavLink>
           <nav className="ml-6 hidden gap-1 md:flex">
             {tabs.map((t) => (
-              <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `relative rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-white/15 font-medium' : 'text-white/80 hover:bg-white/10'}`}>
-                {t.label}{t.to === '/messages' && unreadMsg > 0 && <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-bold text-brand-900">{unreadMsg}</span>}
+              <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `relative rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-sidebar-active font-medium text-sidebar-active-fg' : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg'}`}>
+                {t.label}{t.to === '/messages' && unreadMsg > 0 && <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-bold text-on-accent">{unreadMsg}</span>}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
-            <NavLink to="/annonces" className="rounded-lg p-2 hover:bg-white/10" aria-label="Annonces"><Megaphone className="size-5" /></NavLink>
-            <NavLink to="/notifications" className="relative rounded-lg p-2 hover:bg-white/10" aria-label="Notifications">
+            <NavLink to="/annonces" className="rounded-lg p-2 hover:bg-sidebar-hover" aria-label="Annonces"><Megaphone className="size-5" /></NavLink>
+            <NavLink to="/notifications" className="relative rounded-lg p-2 hover:bg-sidebar-hover" aria-label="Notifications">
               <Bell className="size-5" />
-              {!!notif.data?.unread && <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-brand-900">{notif.data.unread > 9 ? '9+' : notif.data.unread}</span>}
+              {!!notif.data?.unread && <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-on-accent">{notif.data.unread > 9 ? '9+' : notif.data.unread}</span>}
             </NavLink>
-            <NavLink to="/profil" className="rounded-lg p-2 hover:bg-white/10" aria-label="Mon compte"><User className="size-5" /></NavLink>
-            <button className="hidden rounded-lg p-2 hover:bg-white/10 md:block" onClick={() => { logout(); nav('/connexion'); }} aria-label="Se déconnecter" title="Se déconnecter"><LogOut className="size-5" /></button>
+            <NavLink to="/profil" className="rounded-lg p-2 hover:bg-sidebar-hover" aria-label="Mon compte"><User className="size-5" /></NavLink>
+            <button className="hidden rounded-lg p-2 hover:bg-sidebar-hover md:block" onClick={() => { logout(); nav('/connexion'); }} aria-label="Se déconnecter" title="Se déconnecter"><LogOut className="size-5" /></button>
           </div>
         </div>
         {offline && <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1 text-xs font-medium text-amber-950"><WifiOff className="size-3.5" />Hors connexion — affichage des dernières données enregistrées</div>}

@@ -160,7 +160,7 @@ export function accessibility(e: Effective) {
     { id: 'primary-text', label: 'Texte blanc sur la couleur principale (boutons)', ratio: contrast(e.colors.primary, '#ffffff'), min: 4.5 },
     { id: 'primary-bg', label: 'Couleur principale sur le fond (liens)', ratio: contrast(e.colors.primary, e.colors.background), min: 3 },
     { id: 'sidebar', label: 'Texte de la barre latérale', ratio: contrast(sidebar, readableOn(sidebar)), min: 4.5 },
-    { id: 'accent', label: 'Couleur d’accent sur le fond', ratio: contrast(e.colors.accent, e.colors.background), min: 3 },
+    { id: 'accent', label: 'Texte sur la couleur d’accent (badges)', ratio: contrast(e.colors.accent, readableOn(e.colors.accent)), min: 4.5 },
   ];
   return checks.map((c) => ({ ...c, ratio: Math.round(c.ratio * 100) / 100, ok: c.ratio >= c.min }));
 }

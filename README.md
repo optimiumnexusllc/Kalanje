@@ -11,11 +11,12 @@ lycées, écoles franco-arabes et médersas, centres de formation professionnell
 
 [![CI](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/ci.yml/badge.svg)](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/codeql.yml/badge.svg)](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/codeql.yml)
-![Tests](https://img.shields.io/badge/tests-42%20réussis-047857)
+![Tests](https://img.shields.io/badge/tests-61%20réussis-047857)
+![Marque blanche](https://img.shields.io/badge/marque-blanche-3730a3)
 ![Licence](https://img.shields.io/badge/licence-propriétaire-8a6510)
 ![Fait pour le Mali](https://img.shields.io/badge/fait%20pour-le%20Mali-d4a017)
 
-[Fonctionnalités](#-fonctionnalités) · [Captures](#-captures-décran) · [Architecture](#-architecture) · [Sécurité](#-sécurité) · [Démarrage](#-démarrage-rapide) · [Documentation](#-documentation)
+[Fonctionnalités](#-fonctionnalités) · [Marque blanche](#-marque-blanche) · [Captures](#-captures-décran) · [Architecture](#-architecture) · [Sécurité](#-sécurité) · [Démarrage](#-démarrage-rapide) · [Documentation](#-documentation)
 
 </div>
 
@@ -32,6 +33,7 @@ lycées, écoles franco-arabes et médersas, centres de formation professionnell
 | 📶 **Fonctionne sans Internet** | Un mini-PC installé dans l’établissement fait tourner toute la plateforme sur le réseau de l’école. La synchronisation avec le serveur central se fait toute seule dès que la connexion revient. |
 | 🏫 **Un environnement par établissement** | Chaque école a son type, ses libellés (élève ou apprenant, classe ou promotion), ses modules, sa couleur et son adresse `ecole.kalanje.com`. Ses données sont cloisonnées **dans la base elle-même**. |
 | 👨‍👩‍👧 **Un compte pour toute la famille** | Un parent suit tous ses enfants, même inscrits dans des établissements différents, et passe de l’un à l’autre en un geste. |
+| 🎨 **Marque blanche intégrale** | Nom, couleurs, polices, logos, page de connexion, bulletins, reçus, SMS, application installable et domaine propre : chaque établissement, réseau ou revendeur présente la plateforme **sous sa propre marque**. |
 | 🔐 **Sécurité de niveau entreprise** | Row-Level Security PostgreSQL, double authentification, révocation instantanée, détection de vol de jeton, journal d’audit infalsifiable. |
 
 ## 🧩 Fonctionnalités
@@ -76,6 +78,33 @@ lycées, écoles franco-arabes et médersas, centres de formation professionnell
 </table>
 
 **Types d’établissements pris en charge** : préscolaire · fondamental (1er et 2nd cycles) · lycée · franco-arabe et médersa · centre de formation professionnelle · supérieur et institut · complexe scolaire.
+
+## 🎨 Marque blanche
+
+![Une plateforme, trois marques](docs/captures/23-multi-marques.png)
+
+Un **studio de personnalisation** avec aperçu en direct permet à la plateforme (revendeur, réseau d’écoles, ministère) puis à chaque établissement
+d’appliquer sa marque partout : console, espace parents, application mobile et installable, bulletins et reçus PDF, SMS et e-mails.
+
+- **Héritage à trois niveaux** (Kalanjɛ → plateforme → établissement), champ par champ, et **droits** fixés par la plateforme
+- **8 préréglages** inspirés du Mali, palette de 11 nuances calculée automatiquement, **contrôle des contrastes WCAG** en direct
+- **7 polices embarquées** (aucun CDN : fonctionne sur l’instance locale sans Internet), arrondis, densité, ombres
+- Page de connexion en **3 mises en page**, logo, image de fond, accroche
+- Bulletins et reçus : en-tête, **signature, cachet**, signataire, filigrane, pied de page
+- **Domaine personnalisé** vérifié par DNS, certificat HTTPS automatique
+- **Historique des versions** et restauration, export et import JSON, CSS personnalisé assaini
+
+| Studio : couleurs et préréglages | Studio : bulletins avec cachet et filigrane |
+|:---:|:---:|
+| ![Couleurs](docs/captures/18-personnalisation-couleurs.png) | ![Documents](docs/captures/19-personnalisation-documents.png) |
+| **Page de connexion** | **Domaine personnalisé** |
+| ![Connexion](docs/captures/20-personnalisation-connexion.png) | ![Domaine](docs/captures/21-personnalisation-domaine.png) |
+
+| Un enfant, l’autre école, l’autre marque | Connexion à la marque de l’école | Droits fixés par la plateforme |
+|:---:|:---:|:---:|
+| <img src="docs/captures/m9-autre-ecole-autre-marque.png" width="230"> | <img src="docs/captures/m10-connexion-marque-ecole.png" width="230"> | <img src="docs/captures/22-droits-plateforme.png" width="420"> |
+
+Guide complet : [docs/MARQUE_BLANCHE.md](docs/MARQUE_BLANCHE.md) · Identité par défaut : [docs/CHARTE_GRAPHIQUE.md](docs/CHARTE_GRAPHIQUE.md)
 
 ## 📸 Captures d’écran
 
@@ -167,6 +196,8 @@ Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | Identité | bcrypt (coût 12), politique de mots de passe, **double authentification TOTP** obligatoire pour les administrateurs, blocage après 5 échecs |
 | Sessions | JWT de 15 min, rafraîchissement à usage unique, **détection de vol de jeton**, révocation instantanée |
 | Données | **Row-Level Security** par établissement, rôle applicatif sans privilège, secrets chiffrés AES-256-GCM |
+| Cloisonnement | Chaque changement reçu d’une instance locale est vérifié (ligne, propriétaire, **clés étrangères**) ; un parent suivi par plusieurs écoles ne peut être rattaché qu’avec **son code d’accord** et ne peut pas être modifié par une autre école |
+| Marque blanche | Images vérifiées par signature binaire (SVG refusé), CSS assaini, domaines vérifiés par DNS avant tout certificat, droits appliqués par le serveur |
 | Traçabilité | Journal d’audit **chaîné SHA-256** et immuable, vérifiable depuis la console |
 | Fichiers | Contrôle de la **signature binaire**, noms aléatoires, téléchargement isolé (`sandbox`) |
 | Transport | HTTPS automatique, HSTS, CSP stricte, en-têtes durcis, CORS en liste blanche |
@@ -202,7 +233,8 @@ npm run dev:web      # portail parents  → http://localhost:5173
 |---|---|---|
 | Super-administrateur | `admin@kalanje.com` | `Admin@2026` |
 | Direction — Lycée L’Excellence | `direction@lycee-excellence.ml` | `Direction@2026` |
-| Direction — Médersa Nour Al-Ilm | `direction@medersa-nour.ml` | `Direction@2026` |
+| Direction — École Les Étoiles (marque « Étoiles Connect ») | `direction@cs-etoiles.ml` | `Direction@2026` |
+| Direction — Médersa Nour Al-Ilm (marque « Nour Connect ») | `direction@medersa-nour.ml` | `Direction@2026` |
 | Direction — CFP Sabati | `direction@cfp-sabati.ml` | `Direction@2026` |
 | Enseignant de mathématiques | `+22370000001` | `Prof@2026` |
 | **Parent de 3 enfants dans 2 écoles** | `+22376123456` | `Parent@2026` |
@@ -211,7 +243,7 @@ npm run dev:web      # portail parents  → http://localhost:5173
 
 ```bash
 createdb -U kalanje kalanje_test && createdb -U kalanje kalanje_edge_test
-npm test   # 42 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, synchronisation sur deux bases
+npm test   # 61 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, synchronisation sur deux bases, marque blanche
 ```
 
 ## 🌍 Mise en production
@@ -229,6 +261,8 @@ npm test   # 42 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, syn
 - [Architecture](docs/ARCHITECTURE.md) : multi-établissements, synchronisation, composants
 - [Sécurité](docs/SECURITE.md) : mesures détaillées et recommandations d’exploitation
 - [Déploiement](docs/DEPLOIEMENT.md) : VPS, instance locale, application mobile, GitHub
+- [Marque blanche](docs/MARQUE_BLANCHE.md) : niveaux, studio, domaines personnalisés, sécurité, API
+- [Charte graphique](docs/CHARTE_GRAPHIQUE.md) : nom, logo, couleurs, typographie, motif, composants
 
 ## 🗺️ Feuille de route
 

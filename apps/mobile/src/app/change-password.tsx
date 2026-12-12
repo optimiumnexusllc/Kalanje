@@ -3,6 +3,7 @@ import { ScrollView, TextInput } from 'react-native';
 import { api, getSession, setSession } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Button, C, ErrorText, s, T } from '../components/ui';
+import { BRAND } from '../lib/brand';
 
 export function PasswordForm({ forced, onDone }: { forced?: boolean; onDone?: () => void }) {
   const { refreshUser } = useAuth();
@@ -37,7 +38,7 @@ export default function ChangePassword() {
   const { logout } = useAuth();
   return (
     <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>
-      <T size={20} bold>Bienvenue sur Kalanje !</T>
+      <T size={20} bold>Bienvenue sur {BRAND.productName} !</T>
       <T muted>Le mot de passe reçu de l’école est provisoire. Choisissez-en un nouveau, facile à retenir pour vous.</T>
       <PasswordForm forced />
       <Button title="Se déconnecter" variant="secondary" onPress={logout} />

@@ -72,3 +72,18 @@ admin.{$DOMAIN} {
 		reverse_proxy web:8080
 	}
 }
+
+# Domaines personnalisés des établissements (marque blanche) : parents.mon-ecole.ml…
+# Certificat émis à la demande UNIQUEMENT si le domaine a été vérifié par DNS (TXT _kalanje.<domaine>).
+https:// {
+	import securite
+	tls {
+		on_demand
+	}
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}

@@ -46,6 +46,13 @@ Les coupures d'Internet et d'électricité sont fréquentes ; la plateforme ne d
 
 Chaque établissement dispose de **toutes les fonctionnalités**, de son adresse propre (`nom-ecole.kalanje.com`), de sa couleur, de ses langues et de ses modules activables. Ses données sont cloisonnées au niveau de la base de données.
 
+## 1 quater. Marque blanche
+
+La plateforme peut être distribuée sous la marque d'un établissement, d'un réseau d'écoles, d'un revendeur ou d'une institution :
+nom, couleurs, polices, logos, page de connexion, bulletins et reçus (signature, cachet, filigrane), SMS, e-mails, application installable
+et domaine personnalisé. Trois niveaux héritables (Kalanjɛ, plateforme, établissement), droits fixés par la plateforme, aperçu en direct,
+contrôle des contrastes, historique des versions. Voir [MARQUE_BLANCHE.md](MARQUE_BLANCHE.md).
+
 ## 2. Décisions qui lèvent les ambiguïtés de la v1
 
 | Sujet v1                         | Décision v2 |

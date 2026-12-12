@@ -1,8 +1,10 @@
-import { StrictMode, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './index.css';
+import { BrandProvider } from './lib/brand';
+const BrandingStudioPage = lazy(() => import('./pages/Branding').then((m) => ({ default: m.BrandingStudioPage })));
 import { AuthProvider, isAdmin, useAuth } from './lib/auth';
 import { ErrorBoundary, ToastProvider } from './components/ui';
 import { Layout } from './components/Layout';
@@ -57,6 +59,7 @@ function App() {
         <Route path="frais" element={<Protected admin><FeesPage /></Protected>} />
         <Route path="audit" element={<Protected admin><AuditPage /></Protected>} />
         <Route path="parametres" element={<Protected admin><SettingsPage /></Protected>} />
+        <Route path="personnalisation" element={<Protected admin><Suspense fallback={null}><BrandingStudioPage /></Suspense></Protected>} />
         <Route path="etablissements" element={<SchoolsPage />} />
         <Route path="securite" element={<SecurityPage />} />
         <Route path="synchronisation" element={<Protected admin><SyncPage /></Protected>} />
@@ -70,9 +73,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ToastProvider>
-          <BrowserRouter><ErrorBoundary><App /></ErrorBoundary></BrowserRouter>
-        </ToastProvider>
+        <BrandProvider>
+          <ToastProvider>
+            <BrowserRouter><ErrorBoundary><App /></ErrorBoundary></BrowserRouter>
+          </ToastProvider>
+        </BrandProvider>
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -6,6 +6,8 @@ import { useAuth } from '../lib/auth';
 import { k, useTeaching } from '../lib/hooks';
 import { fmtDate, fmtMoney } from '../lib/format';
 import { Card, PageHeader, Spinner, Stat } from '../components/ui';
+import { BogolanPattern } from '../components/AuthShell';
+import { useBrand } from '../lib/brand';
 import type { AttendanceRow } from '../lib/types';
 
 interface Overview {
@@ -39,6 +41,30 @@ function AbsenceChart({ data }: { data: { day: string; n: number }[] }) {
   );
 }
 
+/** Bandeau d'accueil aux couleurs de la marque de l'établissement. */
+function WelcomeHero({ year, pending, activation }: { year: string | null; pending: number; activation: number }) {
+  const { user } = useAuth();
+  const brand = useBrand();
+  const h = new Date().getHours();
+  return (
+    <div className="relative mb-6 overflow-hidden rounded-2xl bg-sidebar px-6 py-6 text-sidebar-fg shadow-sm sm:px-8">
+      <BogolanPattern opacity={0.07} />
+      <div className="absolute -right-16 -top-16 size-56 rounded-full bg-accent/20 blur-2xl" />
+      <div className="relative flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-sm text-sidebar-muted">{fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · Année {year ?? '—'}</div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'}, {user?.firstName}</h1>
+          <p className="mt-1 text-sm text-sidebar-muted">{user?.school?.name ?? brand.identity.productName}{brand.school?.motto ? ` — ${brand.school.motto}` : ''}</p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-sm">
+          {pending > 0 && <Link to="/appel" className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 font-medium text-on-accent shadow-sm hover:brightness-95"><AlertTriangle className="size-4" />{pending} justificatif{pending > 1 ? 's' : ''} à valider</Link>}
+          <span className="inline-flex items-center gap-2 rounded-full bg-sidebar-hover px-3.5 py-1.5"><Smartphone className="size-4" />{activation} % des parents connectés</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AdminDashboard() {
   const { data, isLoading } = useQuery({ queryKey: k('overview'), queryFn: () => api.get<Overview>('/admin/stats/overview') });
   const pending = useQuery({ queryKey: k('attendance', 'pending'), queryFn: () => api.get<AttendanceRow[]>('/attendance?justification=PENDING') });
@@ -46,7 +72,7 @@ function AdminDashboard() {
   const activation = data.parents ? Math.round((data.parentsActivated / data.parents) * 100) : 0;
   return (
     <>
-      <PageHeader title="Tableau de bord" subtitle={`Année scolaire ${data.year ?? '—'} · ${fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`} />
+      <WelcomeHero year={data.year} pending={data.pendingJustifications} activation={activation} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Élèves inscrits" value={data.students} hint={`${data.girls} filles · ${data.students - data.girls} garçons`} icon={<GraduationCap className="size-5" />} />
         <Stat label="Classes" value={data.classes} hint={`${data.teachers} enseignants`} icon={<School className="size-5" />} tone="green" />

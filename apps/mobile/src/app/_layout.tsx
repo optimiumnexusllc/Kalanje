@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -8,14 +8,20 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { ChildrenProvider, useChildren } from '../lib/children';
 import { registerForPush } from '../lib/push';
 import { C, Loader } from '../components/ui';
+import { loadTheme, refreshTheme } from '../lib/brand';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1 } } });
 const LINKS: Record<string, string> = { GRADE: '/notes', HOMEWORK: '/devoirs', RESOURCE: '/devoirs', ATTENDANCE: '/absences', ANNOUNCEMENT: '/annonces', MESSAGE: '/messages', PAYMENT: '/frais' };
 
 function Gate() {
   const { user, ready } = useAuth();
-  const { select } = useChildren();
+  const { select, children } = useChildren();
   const segments = useSegments();
+  const [themed, setThemed] = useState(false);
+  useEffect(() => { loadTheme().finally(() => setThemed(true)); }, []);
+  // Marque : actualisée en arrière-plan dès que l'on connaît les établissements des enfants
+  const schoolKey = children.map((c) => c.school.id).sort().join(',');
+  useEffect(() => { if (themed) refreshTheme(schoolKey ? schoolKey.split(',') : []); }, [themed, schoolKey]);
   useEffect(() => {
     if (!ready) return;
     const onAuth = segments[0] === 'login';
@@ -35,9 +41,11 @@ function Gate() {
     });
     return () => sub.remove();
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!ready) return <View style={{ flex: 1, justifyContent: 'center' }}><Loader /></View>;
+  if (!ready || !themed) return <View style={{ flex: 1, justifyContent: 'center' }}><Loader /></View>;
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: C.brand }, headerTintColor: 'white', headerTitleStyle: { fontWeight: '600' }, headerBackTitle: 'Retour' }}>
+    <>
+    <StatusBar style={C.onBrand === '#ffffff' ? 'light' : 'dark'} />
+    <Stack screenOptions={{ headerStyle: { backgroundColor: C.brand }, headerTintColor: C.onBrand, headerTitleStyle: { fontWeight: '600' }, headerBackTitle: 'Retour' }}>
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="change-password" options={{ title: 'Nouveau mot de passe', headerBackVisible: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -50,6 +58,7 @@ function Gate() {
       <Stack.Screen name="messages/[id]" options={{ title: 'Conversation' }} />
       <Stack.Screen name="messages/new" options={{ title: 'Nouveau message', presentation: 'modal' }} />
     </Stack>
+    </>
   );
 }
 
@@ -58,7 +67,6 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <ChildrenProvider>
-          <StatusBar style="light" />
           <Gate />
         </ChildrenProvider>
       </AuthProvider>

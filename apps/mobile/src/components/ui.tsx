@@ -5,8 +5,9 @@ import { useChildren } from '../lib/children';
 import { onOffline, isOffline } from '../lib/api';
 import { CHILD_COLORS } from '../lib/format';
 
+/** Couleurs de l'application, remplacées au démarrage par la marque de l'établissement (lib/brand.ts). */
 export const C = {
-  brand: '#064e3b', brand600: '#047857', brand50: '#ecfdf5', accent: '#d4a017', bg: '#f8fafc', card: '#ffffff',
+  brand: '#064e3b', onBrand: '#ffffff', brand600: '#047857', brand50: '#ecfdf5', accent: '#d4a017', bg: '#f8fafc', card: '#ffffff',
   text: '#0f172a', muted: '#64748b', faint: '#94a3b8', border: '#e2e8f0', red: '#dc2626', green: '#059669', amber: '#b45309',
 };
 

@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth';
 import { useChildren } from '../lib/children';
 import { REL_LABEL } from '../lib/format';
 import { Avatar, Button, C, Card, Screen, Section, T } from '../components/ui';
+import { BRAND } from '../lib/brand';
 import { PasswordForm } from './change-password';
 
 export default function Profil() {
@@ -43,7 +44,7 @@ export default function Profil() {
         <PasswordForm onDone={() => setSaved(true)} />
       </Card>
       <Button title="Se déconnecter" variant="danger" icon="log-out-outline" onPress={logout} />
-      <T muted size={11} style={{ textAlign: 'center' }}>Kalanje 1.0.0</T>
+      <T muted size={11} style={{ textAlign: 'center' }}>{BRAND.productName} 1.0.0</T>
     </Screen>
   );
 }

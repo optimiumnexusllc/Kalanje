@@ -9,6 +9,8 @@ import { fmtDate, fmtDateTime, REL_LABEL } from '../lib/format';
 import type { Announcement, Contact, Conversation, Message, Notification } from '../lib/types';
 import { ChildAvatar } from '../components/Layout';
 import { Empty, ErrorBox, Field, Modal, Spinner, useToast } from '../components/ui';
+import { BogolanPattern } from '../components/Pattern';
+import { BrandMark, useBrand } from '../lib/brand';
 
 // ─── Connexion ──────────────────────────────────────────────────
 /** Sous-domaine de l'établissement (ex. lycee-excellence.kalanje.com) : la page de connexion prend sa marque. */
@@ -17,7 +19,8 @@ export function LoginPage() {
   const { login, verifyMfa } = useAuth();
   const nav = useNavigate();
   const [mfaToken, setMfaToken] = useState<string | null>(null);
-  const brand = useQuery({ queryKey: ['brand', SLUG], queryFn: () => api.get<{ name: string; motto: string | null; city: string | null }>(`/public/schools/${SLUG}`), enabled: !!SLUG, retry: false });
+  const theme = useBrand();
+  const brand = useQuery({ queryKey: ['brand', SLUG], queryFn: () => api.get<{ name: string; motto: string | null; city: string | null }>(`/public/schools/${SLUG}`), enabled: !!SLUG && !theme.school, retry: false });
   const [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -34,15 +37,19 @@ export function LoginPage() {
       else { await api.post('/auth/reset-password', { identifier, code, newPassword: password }); setInfo('Mot de passe modifié, connectez-vous.'); setMode('login'); setPassword(''); }
     } catch (err) { setError(err); } finally { setBusy(false); }
   };
+  const bg = theme.assets.loginBackground;
+  const name = theme.login.showSchoolName && theme.school ? theme.school.name : theme.identity.productName;
   return (
-    <div className="flex min-h-full flex-col bg-brand-900">
-      <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-white">
-        <img src="/logo.svg" alt="" className="size-16" />
-        <h1 className="mt-3 text-3xl font-semibold">Kalanje</h1>
-        {brand.data ? <p className="mt-2 rounded-full bg-white/10 px-4 py-1 text-center text-sm font-medium">{brand.data.name}</p> : null}
-        <p className="mt-1 text-center text-sm text-brand-100/80">{brand.data?.motto ?? <>La scolarité de tous vos enfants,<br />dans votre poche.</>}</p>
+    <div className="relative flex min-h-full flex-col bg-sidebar">
+      {bg ? <><img src={bg} alt="" className="absolute inset-0 h-full w-full object-cover" /><div className="absolute inset-0 bg-gradient-to-b from-brand-950/70 via-brand-900/60 to-brand-950/80" /></> : <BogolanPattern />}
+      <div className="relative flex flex-1 flex-col items-center justify-center px-5 py-10 text-center text-sidebar-fg">
+        <div className="rounded-2xl bg-white/10 p-3 ring-1 ring-white/15"><BrandMark className="size-14" onDark={!!bg || theme.sidebar.foreground === '#ffffff'} /></div>
+        <h1 className="mt-4 text-3xl font-semibold font-heading" style={bg ? { color: '#fff' } : undefined}>{name}</h1>
+        {theme.school && theme.login.showSchoolName && <p className="mt-1 text-sm opacity-80" style={bg ? { color: '#fff' } : undefined}>{theme.identity.productName}</p>}
+        {!theme.school && brand.data ? <p className="mt-2 rounded-full bg-white/10 px-4 py-1 text-sm font-medium">{brand.data.name}</p> : null}
+        <p className="mt-2 max-w-xs text-sm opacity-80" style={bg ? { color: '#fff' } : undefined}>{theme.school?.motto && theme.login.showSchoolName ? theme.school.motto : theme.login.welcomeParent}</p>
       </div>
-      <div className="rounded-t-3xl bg-white px-6 pb-10 pt-8 sm:mx-auto sm:mb-16 sm:w-full sm:max-w-md sm:rounded-3xl">
+      <div className="relative rounded-t-3xl bg-surface px-6 pb-10 pt-8 shadow-lg sm:mx-auto sm:mb-16 sm:w-full sm:max-w-md sm:rounded-3xl">
         <h2 className="mb-5 text-xl font-semibold">{mode === 'login' ? 'Connexion parent' : 'Mot de passe oublié'}</h2>
         <form onSubmit={submit} className="space-y-4">
           {info && <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{info}</div>}
@@ -55,6 +62,13 @@ export function LoginPage() {
           <button type="button" className="w-full text-center text-sm text-brand-600" onClick={() => { setMode(mode === 'login' ? 'forgot' : 'login'); setError(null); setInfo(''); }}>{mode === 'login' ? 'Mot de passe oublié ?' : 'Retour'}</button>
         </form>
         <p className="mt-6 text-center text-xs text-slate-400">Vos identifiants vous sont remis par l’établissement de votre enfant.</p>
+        {(theme.identity.supportPhone || theme.identity.privacyUrl || (theme.identity.showPoweredBy && theme.identity.productName !== 'Kalanjɛ')) && (
+          <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-slate-400">
+            {theme.identity.supportPhone && <a href={`tel:${theme.identity.supportPhone.replace(/\s/g, '')}`} className="hover:underline">Assistance : {theme.identity.supportPhone}</a>}
+            {theme.identity.privacyUrl && <a href={theme.identity.privacyUrl} target="_blank" rel="noreferrer" className="hover:underline">Confidentialité</a>}
+            {theme.identity.showPoweredBy && theme.identity.productName !== 'Kalanjɛ' && <span>Propulsé par Kalanjɛ</span>}
+          </div>
+        )}
       </div>
     </div>
   );
