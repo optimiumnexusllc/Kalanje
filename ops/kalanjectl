@@ -147,7 +147,6 @@ run_installer() { # run_installer <ref> <action> [options supplémentaires]
 }
 
 update() {
-  need_root
   local ref="" channel="${KALANJE_CHANNEL:-stable}" check=0 auto=0 force=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -156,6 +155,7 @@ update() {
     esac
     shift
   done
+  (( check )) || need_root   # --check ne modifie rien : utilisable sans sudo si le dépôt est lisible
   [[ -d "$DIR/.git" ]] || die "Cette installation n'est pas un dépôt git : relancez install.sh (conversion automatique), puis kalanjectl update."
   git_safe
   if ! git -C "$DIR" fetch --quiet --tags --force --prune origin 2>/dev/null; then
