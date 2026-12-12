@@ -39,12 +39,19 @@ jobs:
   frontends:
     name: Console et portail — typage et build
     runs-on: ubuntu-latest
-    strategy: { matrix: { app: [admin, web] } }
-    defaults: { run: { working-directory: apps/${{ matrix.app }} } }
+    strategy:
+      matrix:
+        app: [admin, web]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: apps/${{ matrix.app }}/package-lock.json }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
       - run: npm ci
       - run: npm run build
 
@@ -69,6 +76,5 @@ jobs:
         with: { node-version: 22 }
       - name: Vulnérabilités connues (dépendances de production)
         run: for d in apps/backend apps/admin apps/web; do (cd $d && npm audit --omit=dev --audit-level=high); done
-      - name: Recherche de secrets commités
-        uses: gitleaks/gitleaks-action@v2
-        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Recherche de secrets commités (Gitleaks)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source=/repo --redact --verbose
