@@ -1,0 +1,17 @@
+{
+  "name": "kalanje",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plateforme de suivi scolaire multi-établissements : API, portail parents, console d'administration, application mobile.",
+  "scripts": {
+    "install:all": "npm --prefix apps/backend i && npm --prefix apps/web i && npm --prefix apps/admin i && npm --prefix apps/mobile i",
+    "db:migrate": "npm --prefix apps/backend run db:migrate",
+    "db:seed": "npm --prefix apps/backend run db:seed",
+    "dev:api": "npm --prefix apps/backend run dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:admin": "npm --prefix apps/admin run dev",
+    "dev:mobile": "npm --prefix apps/mobile start",
+    "test": "npm --prefix apps/backend test",
+    "build": "npm --prefix apps/backend run build && npm --prefix apps/web run build && npm --prefix apps/admin run build"
+  }
+}

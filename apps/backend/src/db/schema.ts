@@ -1,0 +1,431 @@
+import {
+  pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, date, pgEnum, bigserial,
+  uniqueIndex, index,
+} from 'drizzle-orm/pg-core';
+
+// ─── Énumérations ────────────────────────────────────────────────
+/** Types d'établissements du système éducatif malien. */
+export const schoolTypeEnum = pgEnum('school_type', ['PRESCOLAIRE', 'FONDAMENTAL', 'LYCEE', 'FRANCO_ARABE', 'CENTRE_FORMATION', 'SUPERIEUR', 'COMPLEXE']);
+export const roleEnum = pgEnum('role', ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'PARENT']);
+export const studentStatusEnum = pgEnum('student_status', ['ACTIVE', 'ARCHIVED']);
+export const relationshipEnum = pgEnum('relationship', ['PERE', 'MERE', 'TUTEUR', 'AUTRE']);
+export const assessmentTypeEnum = pgEnum('assessment_type', ['DEVOIR', 'INTERROGATION', 'COMPOSITION']);
+export const publishStatusEnum = pgEnum('publish_status', ['DRAFT', 'PUBLISHED']);
+export const resourceKindEnum = pgEnum('resource_kind', ['EXERCICE', 'CORRIGE', 'COURS']);
+export const attendanceTypeEnum = pgEnum('attendance_type', ['ABSENCE', 'RETARD']);
+export const justificationEnum = pgEnum('justification_status', ['NONE', 'PENDING', 'ACCEPTED', 'REJECTED']);
+export const targetEnum = pgEnum('announcement_target', ['ALL', 'LEVEL', 'CLASS']);
+export const paymentMethodEnum = pgEnum('payment_method', ['ESPECES', 'MOBILE_MONEY', 'VIREMENT', 'AUTRE']);
+
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+const createdAt = () => ts('created_at').defaultNow().notNull();
+
+export type SchoolSettings = {
+  showRank: boolean; gradeScale: number; periodLabel: string; currency: string;
+  periodType?: 'TRIMESTRE' | 'SEMESTRE';
+  labels?: { student: string; students: string; class: string; classes: string; teacher: string };
+  languages?: string[]; primaryColor?: string;
+  modules?: Partial<Record<'grades' | 'homework' | 'timetable' | 'attendance' | 'fees' | 'messaging' | 'announcements', boolean>>;
+};
+export type NotifyPrefs = { push: boolean; sms: boolean; email: boolean };
+
+// ─── Établissements & utilisateurs ───────────────────────────────
+export const schools = pgTable('schools', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  code: text('code').notNull().unique(),
+  /** Identifiant d'URL : lycee-excellence.kalanje.com */
+  slug: text('slug').notNull().unique(),
+  type: schoolTypeEnum('type').notNull().default('COMPLEXE'),
+  city: text('city'),
+  address: text('address'),
+  phone: text('phone'),
+  email: text('email'),
+  motto: text('motto'),
+  settings: jsonb('settings').$type<SchoolSettings>().notNull()
+    .default({ showRank: true, gradeScale: 20, periodLabel: 'Trimestre', currency: 'FCFA' }),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id),
+  role: roleEnum('role').notNull(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  phone: text('phone').unique(),
+  email: text('email').unique(),
+  passwordHash: text('password_hash').notNull(),
+  mustChangePassword: boolean('must_change_password').notNull().default(true),
+  isActive: boolean('is_active').notNull().default(true),
+  failedLogins: integer('failed_logins').notNull().default(0),
+  lockedUntil: ts('locked_until'),
+  lastLoginAt: ts('last_login_at'),
+  pushToken: text('push_token'),
+  /** Incrémenté à chaque changement de mot de passe / désactivation : révoque instantanément toutes les sessions. */
+  tokenVersion: integer('token_version').notNull().default(0),
+  mfaEnabled: boolean('mfa_enabled').notNull().default(false),
+  /** Secret TOTP chiffré (AES-256-GCM). */
+  mfaSecret: text('mfa_secret'),
+  updatedAt: ts('updated_at').defaultNow().notNull(),
+  notifyPrefs: jsonb('notify_prefs').$type<NotifyPrefs>().notNull().default({ push: true, sms: true, email: true }),
+  locale: text('locale').notNull().default('fr'),
+  createdAt: createdAt(),
+}, (t) => [index('users_school_role_idx').on(t.schoolId, t.role)]);
+
+export const refreshTokens = pgTable('refresh_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: ts('expires_at').notNull(),
+  revokedAt: ts('revoked_at'),
+  createdAt: createdAt(),
+});
+
+export const passwordResets = pgTable('password_resets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: ts('expires_at').notNull(),
+  usedAt: ts('used_at'),
+  createdAt: createdAt(),
+});
+
+// ─── Structure pédagogique ───────────────────────────────────────
+export const academicYears = pgTable('academic_years', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  label: text('label').notNull(),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  isCurrent: boolean('is_current').notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const periods = pgTable('periods', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  yearId: uuid('year_id').notNull().references(() => academicYears.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  position: integer('position').notNull(),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  isClosed: boolean('is_closed').notNull().default(false),
+});
+
+export const classes = pgTable('classes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  yearId: uuid('year_id').notNull().references(() => academicYears.id),
+  name: text('name').notNull(),
+  level: text('level').notNull(),
+  room: text('room'),
+  mainTeacherId: uuid('main_teacher_id').references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('classes_year_name_uq').on(t.yearId, t.name)]);
+
+export const subjects = pgTable('subjects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  name: text('name').notNull(),
+  /** Intitulé en arabe (écoles franco-arabes / médersas). */
+  nameAr: text('name_ar'),
+  code: text('code').notNull(),
+  color: text('color').notNull().default('#2563eb'),
+}, (t) => [uniqueIndex('subjects_school_code_uq').on(t.schoolId, t.code)]);
+
+/** Matière enseignée dans une classe : coefficient + enseignant affecté. */
+export const classSubjects = pgTable('class_subjects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  classId: uuid('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  subjectId: uuid('subject_id').notNull().references(() => subjects.id),
+  teacherId: uuid('teacher_id').references(() => users.id),
+  coefficient: doublePrecision('coefficient').notNull().default(1),
+}, (t) => [uniqueIndex('class_subject_uq').on(t.classId, t.subjectId)]);
+
+// ─── Élèves & rattachements ──────────────────────────────────────
+export const students = pgTable('students', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  matricule: text('matricule').notNull(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  gender: text('gender'),
+  birthDate: date('birth_date'),
+  photoFileId: uuid('photo_file_id'),
+  classId: uuid('class_id').references(() => classes.id),
+  status: studentStatusEnum('status').notNull().default('ACTIVE'),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('students_school_matricule_uq').on(t.schoolId, t.matricule), index('students_class_idx').on(t.classId)]);
+
+export const guardianships = pgTable('guardianships', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  parentId: uuid('parent_id').notNull().references(() => users.id),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  relationship: relationshipEnum('relationship').notNull().default('TUTEUR'),
+  isPrimary: boolean('is_primary').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('guardianship_uq').on(t.parentId, t.studentId)]);
+
+// ─── Évaluations & notes ─────────────────────────────────────────
+export const assessments = pgTable('assessments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  periodId: uuid('period_id').notNull().references(() => periods.id),
+  title: text('title').notNull(),
+  type: assessmentTypeEnum('type').notNull().default('DEVOIR'),
+  date: date('date').notNull(),
+  maxScore: doublePrecision('max_score').notNull().default(20),
+  weight: doublePrecision('weight').notNull().default(1),
+  status: publishStatusEnum('status').notNull().default('DRAFT'),
+  createdBy: uuid('created_by').references(() => users.id),
+  publishedAt: ts('published_at'),
+  createdAt: createdAt(),
+}, (t) => [index('assessments_cs_period_idx').on(t.classSubjectId, t.periodId)]);
+
+export const grades = pgTable('grades', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  assessmentId: uuid('assessment_id').notNull().references(() => assessments.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  score: doublePrecision('score'),
+  absent: boolean('absent').notNull().default(false),
+  comment: text('comment'),
+  updatedAt: ts('updated_at').defaultNow().notNull(),
+}, (t) => [uniqueIndex('grade_uq').on(t.assessmentId, t.studentId)]);
+
+/** Appréciations du bulletin. classSubjectId nul = appréciation générale. */
+export const reportComments = pgTable('report_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  periodId: uuid('period_id').notNull().references(() => periods.id),
+  classSubjectId: uuid('class_subject_id').references(() => classSubjects.id, { onDelete: 'cascade' }),
+  comment: text('comment').notNull(),
+  authorId: uuid('author_id').references(() => users.id),
+  updatedAt: ts('updated_at').defaultNow().notNull(),
+});
+
+// ─── Devoirs, ressources, fichiers ───────────────────────────────
+export const homework = pgTable('homework', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  dueDate: date('due_date').notNull(),
+  createdBy: uuid('created_by').references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index('homework_due_idx').on(t.dueDate)]);
+
+export const resources = pgTable('resources', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  kind: resourceKindEnum('kind').notNull().default('EXERCICE'),
+  title: text('title').notNull(),
+  description: text('description'),
+  relatedResourceId: uuid('related_resource_id'),
+  publishAt: ts('publish_at').defaultNow().notNull(),
+  createdBy: uuid('created_by').references(() => users.id),
+  createdAt: createdAt(),
+});
+
+export const files = pgTable('files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id),
+  ownerType: text('owner_type').notNull(), // homework | resource | attendance | announcement | message | student
+  ownerId: uuid('owner_id').notNull(),
+  filename: text('filename').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: integer('size').notNull(),
+  storagePath: text('storage_path').notNull(),
+  uploadedBy: uuid('uploaded_by').references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index('files_owner_idx').on(t.ownerType, t.ownerId)]);
+
+// ─── Emploi du temps ─────────────────────────────────────────────
+export const timetableSlots = pgTable('timetable_slots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  classId: uuid('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  dayOfWeek: integer('day_of_week').notNull(), // 1 = lundi … 6 = samedi
+  startTime: text('start_time').notNull(), // "08:00"
+  endTime: text('end_time').notNull(),
+  room: text('room'),
+});
+
+// ─── Vie scolaire ────────────────────────────────────────────────
+export const attendance = pgTable('attendance', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  classId: uuid('class_id').notNull().references(() => classes.id),
+  date: date('date').notNull(),
+  session: text('session'), // ex. "08:00-10:00" ou "Matinée"
+  type: attendanceTypeEnum('type').notNull(),
+  minutesLate: integer('minutes_late'),
+  recordedBy: uuid('recorded_by').references(() => users.id),
+  justificationStatus: justificationEnum('justification_status').notNull().default('NONE'),
+  justificationReason: text('justification_reason'),
+  justifiedBy: uuid('justified_by').references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index('attendance_student_date_idx').on(t.studentId, t.date)]);
+
+// ─── Communication ───────────────────────────────────────────────
+export const announcements = pgTable('announcements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  targetType: targetEnum('target_type').notNull().default('ALL'),
+  targetValue: text('target_value'), // niveau ("6e") ou id de classe
+  pinned: boolean('pinned').notNull().default(false),
+  authorId: uuid('author_id').references(() => users.id),
+  publishedAt: ts('published_at').defaultNow().notNull(),
+});
+
+export const announcementReads = pgTable('announcement_reads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  announcementId: uuid('announcement_id').notNull().references(() => announcements.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  readAt: ts('read_at').defaultNow().notNull(),
+}, (t) => [uniqueIndex('announcement_read_uq').on(t.announcementId, t.userId)]);
+
+export const conversations = pgTable('conversations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  parentId: uuid('parent_id').notNull().references(() => users.id),
+  staffId: uuid('staff_id').notNull().references(() => users.id),
+  subject: text('subject').notNull(),
+  lastMessageAt: ts('last_message_at').defaultNow().notNull(),
+  createdAt: createdAt(),
+});
+
+export const messages = pgTable('messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  senderId: uuid('sender_id').notNull().references(() => users.id),
+  body: text('body').notNull(),
+  readAt: ts('read_at'),
+  createdAt: createdAt(),
+}, (t) => [index('messages_conv_idx').on(t.conversationId, t.createdAt)]);
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'), // rempli automatiquement par trigger (cloisonnement RLS + synchronisation)
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').references(() => students.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(), // GRADE | HOMEWORK | RESOURCE | ATTENDANCE | ANNOUNCEMENT | MESSAGE | PAYMENT
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  data: jsonb('data').$type<Record<string, unknown>>(),
+  readAt: ts('read_at'),
+  /** Envoyer aussi par SMS (absences, notes, urgences). */
+  sms: boolean('sms').notNull().default(false),
+  /** Date d'envoi push/SMS/e-mail par le dispatcher (null = à envoyer). */
+  dispatchedAt: ts('dispatched_at'),
+  createdAt: createdAt(),
+}, (t) => [index('notifications_user_idx').on(t.userId, t.createdAt), index('notifications_dispatch_idx').on(t.dispatchedAt)]);
+
+// ─── Frais de scolarité ──────────────────────────────────────────
+export const feeItems = pgTable('fee_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  yearId: uuid('year_id').notNull().references(() => academicYears.id),
+  classId: uuid('class_id').references(() => classes.id), // nul = toutes les classes
+  label: text('label').notNull(),
+  amount: integer('amount').notNull(),
+  dueDate: date('due_date').notNull(),
+});
+
+export const payments = pgTable('payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  studentId: uuid('student_id').notNull().references(() => students.id),
+  feeItemId: uuid('fee_item_id').references(() => feeItems.id),
+  amount: integer('amount').notNull(),
+  method: paymentMethodEnum('method').notNull().default('ESPECES'),
+  /** Opérateur mobile money : Orange Money, Moov Money, Wave, Sama Money… */
+  operator: text('operator'),
+  reference: text('reference'),
+  receiptNumber: text('receipt_number').notNull().unique(),
+  paidAt: ts('paid_at').defaultNow().notNull(),
+  recordedBy: uuid('recorded_by').references(() => users.id),
+});
+
+// ─── Audit ───────────────────────────────────────────────────────
+export const auditLogs = pgTable('audit_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Chaînage cryptographique (trigger) : toute altération casse la chaîne. */
+  seq: bigserial('seq', { mode: 'number' }).notNull().unique(),
+  nodeId: text('node_id'),
+  prevHash: text('prev_hash'),
+  hash: text('hash'),
+  schoolId: uuid('school_id'),
+  userId: uuid('user_id'),
+  action: text('action').notNull(),
+  entity: text('entity').notNull(),
+  entityId: text('entity_id'),
+  before: jsonb('before'),
+  after: jsonb('after'),
+  ip: text('ip'),
+  createdAt: createdAt(),
+}, (t) => [index('audit_school_idx').on(t.schoolId, t.createdAt)]);
+
+// ─── Synchronisation hybride (instance locale ↔ serveur central) ──
+/** Journal des changements alimenté par triggers PostgreSQL sur toutes les tables métier. */
+export const syncLog = pgTable('sync_log', {
+  seq: bigserial('seq', { mode: 'number' }).primaryKey(),
+  tableName: text('table_name').notNull(),
+  pk: text('pk').notNull(),
+  op: text('op').notNull(), // U = insertion/mise à jour, D = suppression
+  schoolId: uuid('school_id'),
+  row: jsonb('row'),
+  changedAt: ts('changed_at').notNull(),
+  origin: text('origin').notNull(),
+}, (t) => [index('sync_log_row_idx').on(t.tableName, t.pk, t.seq), index('sync_log_school_idx').on(t.schoolId, t.seq)]);
+
+/** État local de la synchronisation (curseurs, dernier contact). */
+export const syncState = pgTable('sync_state', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: ts('updated_at').defaultNow().notNull(),
+});
+
+/** Instances locales enrôlées auprès du serveur central (un jeton par instance). */
+export const syncNodes = pgTable('sync_nodes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  lastSeenAt: ts('last_seen_at'),
+  lastIp: text('last_ip'),
+  revokedAt: ts('revoked_at'),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+});
+
+/** Changements qui n'ont pas pu être appliqués automatiquement (à arbitrer par l'administration). */
+export const syncConflicts = pgTable('sync_conflicts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  tableName: text('table_name').notNull(),
+  pk: text('pk').notNull(),
+  incoming: jsonb('incoming'),
+  error: text('error').notNull(),
+  origin: text('origin').notNull(),
+  resolvedAt: ts('resolved_at'),
+  resolvedBy: uuid('resolved_by'),
+  createdAt: createdAt(),
+});

@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Bell, BookOpen, CalendarDays, Home, LogOut, Megaphone, MessageSquare, NotebookPen, User, WifiOff } from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { useChildren } from '../lib/children';
+import { api, fetchBlobUrl } from '../lib/api';
+import type { Child } from '../lib/types';
+
+export const CHILD_COLORS = ['#047857', '#db2777', '#b7791f', '#2563eb', '#7c3aed', '#0891b2'];
+
+export function ChildAvatar({ child, index, size = 'md' }: { child: Child; index: number; size?: 'sm' | 'md' | 'lg' }) {
+  const photo = useQuery({ queryKey: ['photo', child.photoFileId], queryFn: () => fetchBlobUrl(`/files/${child.photoFileId}`), enabled: !!child.photoFileId, staleTime: Infinity });
+  const cls = { sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-14 text-lg' }[size];
+  return photo.data
+    ? <img src={photo.data} alt="" className={`${cls} rounded-full object-cover`} />
+    : <span className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white`} style={{ background: CHILD_COLORS[index % CHILD_COLORS.length] }}>{child.firstName[0]}</span>;
+}
+
+/** Bandeau permanent « Mes enfants » : bascule en un geste, sans se reconnecter. */
+export function ChildSwitcher() {
+  const { children, current, select } = useChildren();
+  if (children.length <= 1) return null;
+  return (
+    <div className="border-b border-slate-200 bg-white">
+      <div className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 py-2.5">
+        {children.map((c, i) => {
+          const active = c.id === current?.id;
+          return (
+            <button key={c.id} onClick={() => select(c.id)} aria-pressed={active}
+              className={`flex shrink-0 items-center gap-2 rounded-full border py-1 pl-1 pr-3.5 text-sm transition ${active ? 'border-transparent text-white shadow' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+              style={active ? { background: CHILD_COLORS[i % CHILD_COLORS.length] } : undefined}>
+              <ChildAvatar child={c} index={i} size="sm" />
+              <span className="font-medium">{c.firstName}</span>
+              <span className={`text-xs ${active ? 'text-white/80' : 'text-slate-400'}`}>{c.className}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const TABS = [
+  { to: '/', label: 'Accueil', icon: Home, end: true },
+  { to: '/notes', label: 'Notes', icon: NotebookPen },
+  { to: '/devoirs', label: 'Devoirs', icon: BookOpen },
+  { to: '/emploi-du-temps', label: 'Emploi du temps', short: 'Horaires', icon: CalendarDays },
+  { to: '/messages', label: 'Messages', icon: MessageSquare },
+];
+
+export function Layout() {
+  const { user, logout } = useAuth();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const notif = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number }>('/notifications'), refetchInterval: 60_000 });
+  const convs = useQuery({ queryKey: ['conversations'], queryFn: () => api.get<{ unread: number }[]>('/conversations'), refetchInterval: 60_000 });
+  const unreadMsg = convs.data?.reduce((s, c) => s + c.unread, 0) ?? 0;
+  useEffect(() => {
+    const on = () => setOffline(false), off = () => setOffline(true);
+    window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('kalanje:offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('kalanje:offline', off); };
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  const showSwitcher = !['/messages', '/notifications', '/profil', '/annonces'].some((p) => loc.pathname.startsWith(p)) && loc.pathname !== '/';
+
+  return (
+    <div className="flex min-h-full flex-col pb-20 md:pb-0">
+      <header className="sticky top-0 z-30 bg-brand-900 text-white shadow">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+          <NavLink to="/" className="flex items-center gap-2"><img src="/logo.svg" className="size-8" alt="" /><span className="text-lg font-semibold">Kalanje</span></NavLink>
+          <nav className="ml-6 hidden gap-1 md:flex">
+            {TABS.map((t) => (
+              <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `relative rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-white/15 font-medium' : 'text-white/80 hover:bg-white/10'}`}>
+                {t.label}{t.to === '/messages' && unreadMsg > 0 && <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-bold text-brand-900">{unreadMsg}</span>}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-1">
+            <NavLink to="/annonces" className="rounded-lg p-2 hover:bg-white/10" aria-label="Annonces"><Megaphone className="size-5" /></NavLink>
+            <NavLink to="/notifications" className="relative rounded-lg p-2 hover:bg-white/10" aria-label="Notifications">
+              <Bell className="size-5" />
+              {!!notif.data?.unread && <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-brand-900">{notif.data.unread > 9 ? '9+' : notif.data.unread}</span>}
+            </NavLink>
+            <NavLink to="/profil" className="rounded-lg p-2 hover:bg-white/10" aria-label="Mon compte"><User className="size-5" /></NavLink>
+            <button className="hidden rounded-lg p-2 hover:bg-white/10 md:block" onClick={() => { logout(); nav('/connexion'); }} aria-label="Se déconnecter" title="Se déconnecter"><LogOut className="size-5" /></button>
+          </div>
+        </div>
+        {offline && <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1 text-xs font-medium text-amber-950"><WifiOff className="size-3.5" />Hors connexion — affichage des dernières données enregistrées</div>}
+      </header>
+      {showSwitcher && <ChildSwitcher />}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">
+        <div className="mb-1 hidden text-xs text-slate-400 md:block">Bonjour {user?.firstName}</div>
+        <Outlet />
+      </main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        {TABS.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `relative flex flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? 'font-semibold text-brand-700' : 'text-slate-500'}`}>
+            <t.icon className="size-5" />{t.short ?? t.label}
+            {t.to === '/messages' && unreadMsg > 0 && <span className="absolute right-[28%] top-1 size-2 rounded-full bg-red-500" />}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}

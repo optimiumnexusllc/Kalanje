@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+!.env.edge.example
+!apps/backend/.env.example
+apps/backend/uploads/
+apps/mobile/.expo/
+apps/mobile/android/
+apps/mobile/ios/
+*.log
+*.dump
+*.enc
+kalanje-racine.crt

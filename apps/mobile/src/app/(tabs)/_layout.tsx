@@ -1,0 +1,37 @@
+import { Pressable, View, type ColorValue } from 'react-native';
+import { Tabs, router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../lib/api';
+import { C } from '../../components/ui';
+
+function HeaderActions() {
+  const n = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number }>('/notifications'), refetchInterval: 60_000 });
+  return (
+    <View style={{ flexDirection: 'row', gap: 16, marginRight: 14 }}>
+      <Pressable onPress={() => router.push('/annonces')} accessibilityLabel="Annonces"><Ionicons name="megaphone-outline" size={22} color="white" /></Pressable>
+      <Pressable onPress={() => router.push('/notifications')} accessibilityLabel="Notifications">
+        <Ionicons name="notifications-outline" size={22} color="white" />
+        {!!n.data?.unread && <View style={{ position: 'absolute', right: -3, top: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent }} />}
+      </Pressable>
+    </View>
+  );
+}
+
+export default function TabsLayout() {
+  const conv = useQuery({ queryKey: ['conversations'], queryFn: () => api.get<{ unread: number }[]>('/conversations'), refetchInterval: 60_000 });
+  const unread = conv.data?.reduce((s, c) => s + c.unread, 0) ?? 0;
+  const icon = (name: keyof typeof Ionicons.glyphMap) => ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={name} size={size} color={color as string} />;
+  return (
+    <Tabs screenOptions={{
+      headerStyle: { backgroundColor: C.brand }, headerTintColor: 'white', headerTitleStyle: { fontWeight: '600' }, headerRight: () => <HeaderActions />,
+      tabBarActiveTintColor: C.brand600, tabBarInactiveTintColor: C.faint, tabBarLabelStyle: { fontSize: 11 },
+    }}>
+      <Tabs.Screen name="index" options={{ title: 'Accueil', headerTitle: 'Kalanje', tabBarIcon: icon('home-outline') }} />
+      <Tabs.Screen name="notes" options={{ title: 'Notes', headerTitle: 'Résultats', tabBarIcon: icon('school-outline') }} />
+      <Tabs.Screen name="devoirs" options={{ title: 'Devoirs', tabBarIcon: icon('book-outline') }} />
+      <Tabs.Screen name="horaires" options={{ title: 'Horaires', headerTitle: 'Emploi du temps', tabBarIcon: icon('calendar-outline') }} />
+      <Tabs.Screen name="plus" options={{ title: 'Plus', headerTitle: 'Plus', tabBarIcon: icon('grid-outline'), tabBarBadge: unread || undefined }} />
+    </Tabs>
+  );
+}

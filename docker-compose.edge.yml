@@ -1,0 +1,91 @@
+# ════════════════════════════════════════════════════════════════════
+# Kalanje — INSTANCE LOCALE (serveur installé dans l'établissement)
+# Fonctionne sans Internet sur le réseau de l'école ; se synchronise avec le
+# serveur central dès que la connexion revient.
+#   cp .env.edge.example .env  →  coller NODE_ID / SYNC_TOKEN fournis à l'enrôlement
+#   docker compose -f docker-compose.edge.yml up -d --build
+# ════════════════════════════════════════════════════════════════════
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:16-alpine
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+    environment:
+      POSTGRES_DB: kalanje
+      POSTGRES_USER: kalanje
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?définir DB_ADMIN_PASSWORD}
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?définir DB_APP_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/db/init:/docker-entrypoint-initdb.d:ro
+    networks: [backend]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U kalanje"], interval: 5s, retries: 20 }
+
+  api:
+    <<: *hardening
+    build: ./apps/backend
+    read_only: true
+    tmpfs: ["/tmp"]
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://kalanje_app:${DB_APP_PASSWORD}@db:5432/kalanje
+      DATABASE_ADMIN_URL: postgres://kalanje:${DB_ADMIN_PASSWORD}@db:5432/kalanje
+      JWT_SECRET: ${JWT_SECRET:?définir JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?définir JWT_REFRESH_SECRET}
+      # Même clé que le serveur central (secrets MFA synchronisés)
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?définir ENCRYPTION_KEY}
+      CORS_ORIGINS: https://${EDGE_HOST},https://${EDGE_HOST}:8443,https://${EDGE_IP},https://${EDGE_IP}:8443
+      MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-SUPER_ADMIN,SCHOOL_ADMIN}
+      NODE_ROLE: edge
+      NODE_ID: ${NODE_ID:?coller NODE_ID fourni à l'enrôlement}
+      SYNC_TOKEN: ${SYNC_TOKEN:?coller SYNC_TOKEN fourni à l'enrôlement}
+      CENTRAL_URL: ${CENTRAL_URL:?ex. https://api.kalanje.com}
+      SYNC_INTERVAL_SEC: ${SYNC_INTERVAL_SEC:-30}
+      DISPATCH_NOTIFICATIONS: "false"
+    volumes: [uploads:/data/uploads]
+    networks: [backend, frontend]
+
+  web:
+    <<: *hardening
+    build: ./apps/web
+    read_only: true
+    tmpfs: ["/tmp", "/var/cache/nginx"]
+    networks: [frontend]
+
+  admin:
+    <<: *hardening
+    build: ./apps/admin
+    read_only: true
+    tmpfs: ["/tmp", "/var/cache/nginx"]
+    networks: [frontend]
+
+  caddy:
+    <<: *hardening
+    image: caddy:2-alpine
+    cap_add: ["NET_BIND_SERVICE"]
+    depends_on: [api, web, admin]
+    ports: ["80:80", "443:443", "8443:8443"]
+    environment:
+      EDGE_HOST: ${EDGE_HOST:-kalanje.ecole}
+      EDGE_IP: ${EDGE_IP:?adresse IP fixe du serveur sur le réseau de l'école}
+    volumes:
+      - ./infra/caddy/Caddyfile.edge:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks: [frontend]
+
+networks:
+  backend: { internal: true }
+  frontend: {}
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:

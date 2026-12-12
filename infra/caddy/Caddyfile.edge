@@ -1,0 +1,47 @@
+# Instance locale (réseau de l'établissement) — HTTPS avec autorité de certification interne.
+# Installez une fois le certificat racine sur les postes : voir docs/DEPLOIEMENT.md.
+{
+	local_certs
+	skip_install_trust
+}
+
+(securite) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	encode gzip
+	request_body {
+		max_size 12MB
+	}
+}
+
+# Portail des parents et des élèves sur le réseau local
+https://{$EDGE_HOST}, https://{$EDGE_IP} {
+	import securite
+	tls internal
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}
+
+# Console d'administration (port 8443)
+https://{$EDGE_HOST}:8443, https://{$EDGE_IP}:8443 {
+	import securite
+	tls internal
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy admin:8080
+	}
+}
+
+http://{$EDGE_HOST}, http://{$EDGE_IP} {
+	redir https://{host}{uri} permanent
+}

@@ -1,0 +1,129 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useChildren } from '../lib/children';
+import { onOffline, isOffline } from '../lib/api';
+import { CHILD_COLORS } from '../lib/format';
+
+export const C = {
+  brand: '#064e3b', brand600: '#047857', brand50: '#ecfdf5', accent: '#d4a017', bg: '#f8fafc', card: '#ffffff',
+  text: '#0f172a', muted: '#64748b', faint: '#94a3b8', border: '#e2e8f0', red: '#dc2626', green: '#059669', amber: '#b45309',
+};
+
+export function Screen({ children, onRefresh, refreshing = false, switcher = true }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean; switcher?: boolean }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <OfflineBanner />
+      {switcher && <ChildSwitcher />}
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 12 }}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.brand} /> : undefined}>
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+function OfflineBanner() {
+  const [off, setOff] = useState(isOffline);
+  useEffect(() => onOffline(setOff), []);
+  if (!off) return null;
+  return (
+    <View style={{ backgroundColor: C.accent, paddingVertical: 4, flexDirection: 'row', justifyContent: 'center', gap: 6, alignItems: 'center' }}>
+      <Ionicons name="cloud-offline-outline" size={14} color="#451a03" />
+      <Text style={{ fontSize: 12, color: '#451a03', fontWeight: '600' }}>Hors connexion — dernières données enregistrées</Text>
+    </View>
+  );
+}
+
+export function Avatar({ name, index, size = 36 }: { name: string; index: number; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CHILD_COLORS[index % CHILD_COLORS.length], alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: 'white', fontWeight: '700', fontSize: size * 0.42 }}>{name[0]}</Text>
+    </View>
+  );
+}
+
+/** Sélecteur d'enfant permanent en haut des écrans. */
+export function ChildSwitcher() {
+  const { children, current, select } = useChildren();
+  if (children.length <= 1) return null;
+  return (
+    <View style={{ backgroundColor: 'white', borderBottomWidth: 1, borderColor: C.border }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 10, gap: 8 }}>
+        {children.map((c, i) => {
+          const active = c.id === current?.id;
+          return (
+            <Pressable key={c.id} onPress={() => select(c.id)} accessibilityRole="button" accessibilityState={{ selected: active }}
+              style={[s.chip, active ? { backgroundColor: CHILD_COLORS[i % CHILD_COLORS.length], borderColor: 'transparent' } : null]}>
+              <Avatar name={c.firstName} index={i} size={26} />
+              <Text style={{ fontWeight: '600', color: active ? 'white' : C.text }}>{c.firstName}</Text>
+              <Text style={{ fontSize: 12, color: active ? 'rgba(255,255,255,0.8)' : C.faint }}>{c.className}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
+  const body = <View style={[s.card, style]}>{children}</View>;
+  return onPress ? <Pressable onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>{body}</Pressable> : body;
+}
+
+export const T = ({ children, style, muted, bold, size, numberOfLines }: { children: ReactNode; style?: StyleProp<TextStyle>; muted?: boolean; bold?: boolean; size?: number; numberOfLines?: number }) => (
+  <Text numberOfLines={numberOfLines} style={[{ color: muted ? C.muted : C.text, fontWeight: bold ? '700' : '400', fontSize: size ?? 14 }, style]}>{children}</Text>
+);
+
+export function Title({ children, subtitle }: { children: ReactNode; subtitle?: string }) {
+  return <View style={{ marginBottom: 4 }}><T size={22} bold>{children}</T>{subtitle && <T muted size={13}>{subtitle}</T>}</View>;
+}
+
+export function Section({ children }: { children: ReactNode }) {
+  return <T size={12} bold style={{ color: C.muted, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 8 }}>{children}</T>;
+}
+
+const BADGE = { gray: ['#f1f5f9', '#334155'], blue: ['#eef2ff', '#253b9c'], green: ['#ecfdf5', '#047857'], amber: ['#fffbeb', '#b45309'], red: ['#fef2f2', '#b91c1c'], violet: ['#f5f3ff', '#6d28d9'] } as const;
+export function Badge({ children, tone = 'gray' }: { children: ReactNode; tone?: keyof typeof BADGE }) {
+  return <View style={{ backgroundColor: BADGE[tone][0], borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' }}><Text style={{ color: BADGE[tone][1], fontSize: 11, fontWeight: '600' }}>{children}</Text></View>;
+}
+
+export function Button({ title, onPress, icon, variant = 'primary', disabled, loading }: { title: string; onPress: () => void; icon?: keyof typeof Ionicons.glyphMap; variant?: 'primary' | 'secondary' | 'danger'; disabled?: boolean; loading?: boolean }) {
+  const bg = variant === 'primary' ? C.brand600 : variant === 'danger' ? C.red : 'white';
+  const fg = variant === 'secondary' ? C.text : 'white';
+  return (
+    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button"
+      style={({ pressed }) => [s.btn, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, borderWidth: variant === 'secondary' ? 1 : 0 }]}>
+      {loading ? <ActivityIndicator color={fg} /> : <>{icon && <Ionicons name={icon} size={18} color={fg} />}<Text style={{ color: fg, fontWeight: '600', fontSize: 15 }}>{title}</Text></>}
+    </Pressable>
+  );
+}
+
+export function Loader() { return <View style={{ padding: 48 }}><ActivityIndicator color={C.brand} size="large" /></View>; }
+export function Empty({ text, icon = 'checkmark-circle-outline' }: { text: string; icon?: keyof typeof Ionicons.glyphMap }) {
+  return <Card style={{ alignItems: 'center', paddingVertical: 32, gap: 8 }}><Ionicons name={icon} size={32} color={C.faint} /><T muted style={{ textAlign: 'center' }}>{text}</T></Card>;
+}
+export function ErrorText({ error }: { error: unknown }) {
+  if (!error) return null;
+  return <View style={{ backgroundColor: '#fef2f2', borderRadius: 10, padding: 10 }}><Text style={{ color: C.red }}>{(error as Error).message}</Text></View>;
+}
+
+export function Segmented<V extends string>({ value, onChange, items }: { value: V; onChange: (v: V) => void; items: { value: V; label: string }[] }) {
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: '#e2e8f0', borderRadius: 10, padding: 3 }}>
+      {items.map((i) => (
+        <Pressable key={i.value} onPress={() => onChange(i.value)} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: value === i.value ? 'white' : 'transparent', alignItems: 'center' }}>
+          <Text style={{ fontSize: 13, fontWeight: value === i.value ? '700' : '500', color: value === i.value ? C.brand : C.muted }}>{i.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export const s = StyleSheet.create({
+  card: { backgroundColor: C.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: C.border },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingVertical: 4, paddingLeft: 4, paddingRight: 12, backgroundColor: 'white' },
+  btn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, borderColor: C.border },
+  input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, backgroundColor: 'white', color: C.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+});

@@ -1,0 +1,173 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import fs from 'node:fs';
+import { eq } from 'drizzle-orm';
+import { createApp } from '../src/app.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { seedDatabase } from '../src/db/seed.js';
+import { adminDb, adminPool, appPool, schema } from '../src/db/index.js';
+import { totp } from '../src/lib/totp.js';
+
+const app = createApp();
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const login = async (identifier: string, password: string) => (await request(app).post('/api/auth/login').send({ identifier, password })).body;
+let schoolA: string, schoolB: string;
+
+beforeAll(async () => {
+  await runMigrations();
+  const r = await seedDatabase({ quiet: true });
+  schoolA = r.schoolA.id; schoolB = r.schoolB.id;
+});
+afterAll(async () => { await appPool.end(); await adminPool.end(); });
+
+/** Exécute une requête SQL avec le rôle applicatif et un contexte donné, comme le ferait l'API. */
+async function asApp<T>(ctx: { role: string; tenants: string[]; userId?: string } | null, sql: string, params: unknown[] = []) {
+  const c = await appPool.connect();
+  try {
+    await c.query('BEGIN');
+    if (ctx) await c.query("SELECT set_config('app.role', $1, true), set_config('app.tenant_ids', $2, true), set_config('app.user_id', $3, true)", [ctx.role, ctx.tenants.join(','), ctx.userId ?? '']);
+    const r = await c.query(sql, params);
+    await c.query('COMMIT');
+    return r.rows as T[];
+  } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+}
+
+describe('Row-Level Security (deuxième ligne de défense)', () => {
+  it('sans contexte, le rôle applicatif ne voit aucune donnée d’établissement', async () => {
+    const [r] = await asApp<{ n: string }>(null, 'SELECT count(*) AS n FROM students');
+    expect(Number(r.n)).toBe(0);
+  });
+  it('un contexte d’établissement ne voit que ses propres lignes', async () => {
+    const rows = await asApp<{ school_id: string }>({ role: 'SCHOOL_ADMIN', tenants: [schoolA] }, 'SELECT DISTINCT school_id FROM students');
+    expect(rows.map((r) => r.school_id)).toEqual([schoolA]);
+  });
+  it('refuse d’écrire une ligne pour un autre établissement', async () => {
+    await expect(asApp({ role: 'SCHOOL_ADMIN', tenants: [schoolA] },
+      "INSERT INTO students (school_id, matricule, first_name, last_name) VALUES ($1, 'X-1', 'Intrus', 'TEST')", [schoolB])).rejects.toThrow(/row-level security/);
+  });
+  it('une note rattachée à une évaluation d’un autre établissement est refusée', async () => {
+    const [a] = (await adminPool.query('SELECT id FROM assessments WHERE school_id = $1 LIMIT 1', [schoolB])).rows;
+    const [st] = (await adminPool.query('SELECT id FROM students WHERE school_id = $1 LIMIT 1', [schoolA])).rows;
+    await expect(asApp({ role: 'TEACHER', tenants: [schoolA] }, 'INSERT INTO grades (assessment_id, student_id, score) VALUES ($1, $2, 20)', [a.id, st.id])).rejects.toThrow();
+  });
+  it('le journal d’audit est immuable pour l’application', async () => {
+    await expect(asApp({ role: 'SUPER_ADMIN', tenants: [] }, "UPDATE audit_logs SET action = 'X'")).rejects.toThrow(/permission denied/);
+    await expect(asApp({ role: 'SUPER_ADMIN', tenants: [] }, 'DELETE FROM audit_logs')).rejects.toThrow(/permission denied/);
+  });
+  it('le journal de synchronisation est inaccessible au rôle applicatif', async () => {
+    await expect(asApp({ role: 'SUPER_ADMIN', tenants: [] }, 'SELECT * FROM sync_log LIMIT 1')).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('Journal d’audit chaîné', () => {
+  it('détecte toute altération', async () => {
+    await login('direction@lycee-excellence.ml', 'Direction@2026');
+    const ok = (await adminPool.query("SELECT * FROM audit_verify('central')")).rows[0];
+    expect(Number(ok.checked)).toBeGreaterThan(0);
+    expect(ok.broken_seq).toBeNull();
+    const [victim] = (await adminPool.query("SELECT seq FROM audit_logs WHERE node_id = 'central' ORDER BY seq LIMIT 1 OFFSET 0")).rows;
+    await adminPool.query("UPDATE audit_logs SET action = 'FALSIFIE' WHERE seq = $1", [victim.seq]);
+    const ko = (await adminPool.query("SELECT * FROM audit_verify('central')")).rows[0];
+    expect(Number(ko.broken_seq)).toBe(Number(victim.seq));
+    await adminPool.query("UPDATE audit_logs SET action = 'LOGIN' WHERE seq = $1", [victim.seq]);
+  });
+});
+
+describe('Authentification renforcée', () => {
+  it('double authentification : configuration puis connexion en deux étapes', async () => {
+    const t = (await login('direction@lycee-excellence.ml', 'Direction@2026')).accessToken;
+    const setup = await request(app).post('/api/auth/mfa/setup').set(auth(t));
+    expect(setup.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect((await request(app).post('/api/auth/mfa/enable').set(auth(t)).send({ code: '000000' })).status).toBe(400);
+    const en = await request(app).post('/api/auth/mfa/enable').set(auth(t)).send({ code: totp(setup.body.secret) });
+    expect(en.status).toBe(200);
+    // Les anciennes sessions sont révoquées à l'activation
+    expect((await request(app).get('/api/classes').set(auth(t))).status).toBe(401);
+    const step1 = await login('direction@lycee-excellence.ml', 'Direction@2026');
+    expect(step1.mfaRequired).toBe(true);
+    expect(step1.accessToken).toBeUndefined();
+    expect((await request(app).post('/api/auth/mfa/verify').send({ mfaToken: step1.mfaToken, code: '123456' })).status).toBe(401);
+    const step2 = await request(app).post('/api/auth/mfa/verify').send({ mfaToken: step1.mfaToken, code: totp(setup.body.secret) });
+    expect(step2.body.accessToken).toBeTruthy();
+    const [u] = await adminDb.select().from(schema.users).where(eq(schema.users.email, 'direction@lycee-excellence.ml'));
+    expect(u.mfaSecret).toMatch(/^v1\./); // secret chiffré au repos
+    await adminDb.update(schema.users).set({ mfaEnabled: false, mfaSecret: null }).where(eq(schema.users.id, u.id));
+  });
+
+  it('refuse les mots de passe faibles', async () => {
+    const t = (await login('+22370000001', 'Prof@2026')).accessToken;
+    for (const p of ['court1', 'motdepasse', 'aaaaaaaaaaaa', 'Bamako2026']) {
+      const r = await request(app).post('/api/auth/change-password').set(auth(t)).send({ currentPassword: 'Prof@2026', newPassword: p });
+      expect(r.status).toBe(400);
+    }
+  });
+
+  it('un compte désactivé perd immédiatement l’accès', async () => {
+    const admin = (await login('direction@lycee-excellence.ml', 'Direction@2026')).accessToken;
+    const prof = (await login('+22370000002', 'Prof@2026')).accessToken;
+    expect((await request(app).get('/api/teaching').set(auth(prof))).status).toBe(200);
+    const [p] = await adminDb.select().from(schema.users).where(eq(schema.users.phone, '+22370000002'));
+    await request(app).patch(`/api/users/${p.id}`).set(auth(admin)).send({ isActive: false }).expect(200);
+    expect((await request(app).get('/api/teaching').set(auth(prof))).status).toBe(401);
+    await adminDb.update(schema.users).set({ isActive: true }).where(eq(schema.users.id, p.id));
+  });
+
+  it('un administrateur ne peut pas réinitialiser le mot de passe d’un autre établissement', async () => {
+    const admin = (await login('direction@lycee-excellence.ml', 'Direction@2026')).accessToken;
+    const [other] = await adminDb.select().from(schema.users).where(eq(schema.users.email, 'direction@cs-etoiles.ml'));
+    expect((await request(app).post(`/api/users/${other.id}/reset-password`).set(auth(admin))).status).toBe(403);
+    const [sa] = await adminDb.select().from(schema.users).where(eq(schema.users.role, 'SUPER_ADMIN'));
+    expect((await request(app).post(`/api/users/${sa.id}/reset-password`).set(auth(admin))).status).toBe(404);
+  });
+
+  it('un jeton falsifié ou d’un autre type est rejeté', async () => {
+    const l = await login('+22376123456', 'Parent@2026');
+    const [h, p] = l.accessToken.split('.');
+    const forged = JSON.parse(Buffer.from(p, 'base64url').toString());
+    forged.role = 'SUPER_ADMIN';
+    const t2 = `${h}.${Buffer.from(JSON.stringify(forged)).toString('base64url')}.${l.accessToken.split('.')[2]}`;
+    expect((await request(app).get('/api/schools').set(auth(t2))).status).toBe(401);
+    expect((await request(app).get('/api/schools').set(auth(`eyJhbGciOiJub25lIn0.${p}.`))).status).toBe(401);
+  });
+
+  it('pose les en-têtes de sécurité', async () => {
+    const r = await request(app).get('/api/health');
+    expect(r.headers['strict-transport-security']).toContain('max-age');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(r.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(r.headers['x-powered-by']).toBeUndefined();
+  });
+});
+
+describe('Fichiers', () => {
+  it('rejette un fichier dont le contenu ne correspond pas au type déclaré', async () => {
+    const t = (await login('+22370000001', 'Prof@2026')).accessToken;
+    const teaching = (await request(app).get('/api/teaching').set(auth(t))).body;
+    const hw = await request(app).post('/api/homework').set(auth(t)).send({ classSubjectId: teaching[0].id, title: 'Test fichier', dueDate: '2026-12-20' });
+    fs.writeFileSync('/tmp/faux.pdf', '#!/bin/sh\nrm -rf /');
+    const bad = await request(app).post('/api/files').set(auth(t)).field('ownerType', 'homework').field('ownerId', hw.body.id)
+      .attach('files', '/tmp/faux.pdf', { contentType: 'application/pdf' });
+    expect(bad.status).toBe(400);
+    fs.writeFileSync('/tmp/vrai.pdf', '%PDF-1.4\n%vrai document\n');
+    const good = await request(app).post('/api/files').set(auth(t)).field('ownerType', 'homework').field('ownerId', hw.body.id)
+      .attach('files', '/tmp/vrai.pdf', { contentType: 'application/pdf' });
+    expect(good.status).toBe(201);
+    const [f] = await adminDb.select().from(schema.files).where(eq(schema.files.id, good.body[0].id));
+    expect(f.storagePath).toMatch(/^\d{4}-\d{2}\/[0-9a-f-]{36}\.pdf$/);
+    const dl = await request(app).get(`/api/files/${f.id}`).set(auth(t));
+    expect(dl.headers['content-security-policy']).toContain('sandbox');
+  });
+});
+
+describe('Types d’établissements', () => {
+  it('le super-admin crée une médersa complète en une opération', async () => {
+    const sa = (await login('admin@kalanje.com', 'Admin@2026')).accessToken;
+    const r = await request(app).post('/api/schools').set(auth(sa)).send({ name: 'Médersa Test', code: 'MTEST', type: 'FRANCO_ARABE', slug: 'medersa-test' });
+    expect(r.status).toBe(201);
+    const subs = await adminDb.select().from(schema.subjects).where(eq(schema.subjects.schoolId, r.body.id));
+    expect(subs.find((s) => s.code === 'CORAN')?.nameAr).toBe('القرآن الكريم');
+    const pub = await request(app).get('/api/public/schools/medersa-test');
+    expect(pub.body).toMatchObject({ name: 'Médersa Test', type: 'FRANCO_ARABE' });
+    expect(pub.body.id).toBeUndefined();
+  });
+});

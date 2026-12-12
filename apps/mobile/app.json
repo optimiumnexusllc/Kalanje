@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Kalanje",
+    "slug": "kalanje",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ml.kalanje.parents"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#064e3b",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "ml.kalanje.parents",
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "color": "#064e3b"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Kalanje utilise l’appareil photo pour joindre un justificatif d’absence."
+        }
+      ]
+    ],
+    "scheme": "kalanje",
+    "primaryColor": "#064e3b",
+    "extra": {
+      "apiUrl": "http://10.0.2.2:4000/api",
+      "eas": {
+        "projectId": "REMPLACER-PAR-VOTRE-ID-EAS"
+      }
+    },
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "backgroundColor": "#064e3b",
+      "resizeMode": "contain"
+    }
+  }
+}
