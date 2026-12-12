@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { adminDb, schema } from '../db/index.js';
+import { resolveSender } from './smsSenders.js';
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Couleur au format #RRGGBB');
 const assetId = z.string().uuid().nullable();
@@ -252,8 +253,19 @@ export async function documentBranding(schoolId: string) {
 }
 export type DocBranding = Awaited<ReturnType<typeof documentBranding>>;
 
-/** Nom d'expéditeur SMS et signature d'un établissement. */
+/**
+ * Expéditeur SMS et signature d'un établissement. Un nom d'expéditeur n'est utilisé qu'une fois APPROUVÉ par
+ * l'opérateur (registre sms_senders) ; en attendant, le SMS part sous l'expéditeur de la plateforme et la
+ * signature reprend automatiquement le nom de l'établissement pour que les familles le reconnaissent.
+ */
 export async function smsBranding(schoolId: string | null) {
-  const { effective: e } = await loadBranding(schoolId);
-  return { sender: e.communications.smsSender, signature: e.communications.smsSignature, emailFromName: e.communications.emailFromName, emailSignature: e.communications.emailSignature };
+  const { platform, effective: e } = await loadBranding(schoolId);
+  const platformDesired = mergeBranding(platform).communications.smsSender;
+  const r = await resolveSender(schoolId, e.communications.smsSender, platformDesired);
+  let signature = e.communications.smsSignature;
+  if (!r.approved && !signature && schoolId) {
+    const [s] = await adminDb.select({ name: schema.schools.name }).from(schema.schools).where(eq(schema.schools.id, schoolId));
+    signature = (e.identity.shortName !== DEFAULT_BRANDING.identity.shortName ? e.identity.shortName : s?.name ?? '').slice(0, 30);
+  }
+  return { sender: r.sender, senderApproved: r.approved, senderStatus: r.status, desiredSender: e.communications.smsSender, signature, emailFromName: e.communications.emailFromName, emailSignature: e.communications.emailSignature };
 }

@@ -12,7 +12,7 @@ import {
   AlertTriangle, BadgeCheck, Building2, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe, History, Image as ImageIcon, LayoutTemplate, Lock,
   MessageSquareText, Monitor, Palette, PenLine, RotateCcw, Save, Shapes, ShieldCheck, Smartphone, Sparkles, Trash2, Type, Upload, Code2, Wand2,
 } from 'lucide-react';
-import { activeSchoolId, api, ApiError } from '../lib/api';
+import { activeSchoolId, api, ApiError, openFile } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { themeQueryKey } from '../lib/brand';
 import { accessibilityOf, FONTS, fontStack, isHex, loadFont, palette, PRESETS, readableOn, sidebarOf, themeVars, type Theme } from '../lib/theme';
@@ -23,7 +23,8 @@ import { fmtDateTime } from '../lib/format';
 type Section = 'identity' | 'colors' | 'typography' | 'shape' | 'assets' | 'login' | 'documents' | 'communications' | 'pwa' | 'advanced' | 'permissions';
 type Cfg = Partial<Record<Section, Record<string, unknown>>>;
 type Eff = Record<Section, Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
-type BrandingResponse = { scope: 'platform' | 'school'; config: Cfg; version: number; updatedAt: string | null; defaults: Eff; effective: Eff; permissions: Record<string, boolean>; theme: Theme };
+type SmsInfo = { sender: string; senderApproved: boolean; senderStatus: 'PENDING' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'REVOKED'; desiredSender: string; signature: string };
+type BrandingResponse = { scope: 'platform' | 'school'; config: Cfg; version: number; updatedAt: string | null; defaults: Eff; effective: Eff; permissions: Record<string, boolean>; theme: Theme; sms: SmsInfo };
 type Domain = { id: string; domain: string; verifiedAt: string | null; createdAt: string; dns: { cname: { name: string; value: string }; txt: { name: string; value: string } } };
 
 const assetUrl = (id: unknown) => (typeof id === 'string' && id ? `/api/public/brand-assets/${id}` : null);
@@ -106,7 +107,7 @@ export function BrandingStudioPage() {
   const tabs = TABS.filter((t) => !t.scope || t.scope === scope);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const locked = lockedBy(current.section, perms, scope);
-  const ctx: Ctx = { draft, setDraft, eff, defaults: q.data.defaults, scope, locked };
+  const ctx: Ctx = { draft, setDraft, eff, defaults: q.data.defaults, scope, locked, sms: q.data.sms, savedSender: q.data.effective.communications.smsSender as string };
 
   return (
     <div className="pb-24">
@@ -170,7 +171,7 @@ export function BrandingStudioPage() {
                 ))}
               </div>
             </div>
-            <Preview theme={theme} eff={eff} view={view} />
+            <Preview theme={theme} eff={eff} view={view} sms={q.data.sms} />
             <A11y colors={theme.colors} />
           </div>
         </div>
@@ -196,7 +197,7 @@ function clean(c: Cfg): Cfg {
 }
 
 // ─── Champs avec héritage ───────────────────────────────────────
-type Ctx = { draft: Cfg; setDraft: (f: (d: Cfg) => Cfg) => void; eff: Eff; defaults: Eff; scope: 'platform' | 'school'; locked: boolean };
+type Ctx = { draft: Cfg; setDraft: (f: (d: Cfg) => Cfg) => void; eff: Eff; defaults: Eff; scope: 'platform' | 'school'; locked: boolean; sms?: SmsInfo; savedSender?: string };
 const setVal = (ctx: Ctx, s: Section, k: string, v: unknown) => ctx.setDraft((d) => ({ ...d, [s]: { ...(d[s] ?? {}), [k]: v } }));
 const unset = (ctx: Ctx, s: Section, k: string) => ctx.setDraft((d) => { const n = { ...(d[s] ?? {}) }; delete n[k]; return { ...d, [s]: n }; });
 
@@ -517,7 +518,38 @@ function CommsTab(ctx: Ctx) {
         <Text ctx={ctx} s="communications" k="emailFromName" label="Nom d’expéditeur des e-mails" max={60} />
         <Text ctx={ctx} s="communications" k="emailSignature" label="Signature des e-mails" max={400} area />
       </Grid>
+      <SenderStatus ctx={ctx} />
     </Panel>
+  );
+}
+
+/** État de l'enregistrement du nom d'expéditeur auprès des opérateurs. */
+function SenderStatus({ ctx }: { ctx: Ctx }) {
+  const toast = useToast();
+  const sms = ctx.sms;
+  if (!sms) return null;
+  const draftSender = String(ctx.eff.communications.smsSender ?? '');
+  const changed = draftSender !== ctx.savedSender;
+  const tone = { APPROVED: 'border-emerald-200 bg-emerald-50 text-emerald-800', PENDING: 'border-amber-200 bg-amber-50 text-amber-800', SUBMITTED: 'border-sky-200 bg-sky-50 text-sky-800', REJECTED: 'border-red-200 bg-red-50 text-red-800', REVOKED: 'border-red-200 bg-red-50 text-red-800' }[sms.senderStatus];
+  const label = { APPROVED: 'Approuvé par les opérateurs', PENDING: 'Demande créée — en attente de transmission', SUBMITTED: 'Transmis au fournisseur — en cours de validation', REJECTED: 'Refusé', REVOKED: 'Retiré' }[sms.senderStatus];
+  const letter = () => openFile(`/branding/sms-sender/letter.pdf?scope=${ctx.scope}`, `demande-expediteur-${sms.desiredSender}.pdf`).catch((e) => toast('error', e.message));
+  return (
+    <div className={`mt-5 rounded-xl border p-4 text-sm ${changed ? 'border-slate-200 bg-slate-50 text-slate-700' : tone}`}>
+      {changed ? (
+        <p><b>« {draftSender} »</b> : à l’enregistrement, une demande d’enregistrement auprès des opérateurs sera créée automatiquement. Les SMS continuent de partir sous « {sms.sender} » jusqu’à l’approbation.</p>
+      ) : (<>
+        <div className="flex flex-wrap items-center gap-2 font-semibold">Expéditeur « {sms.desiredSender} » : {label}</div>
+        {sms.senderApproved
+          ? <p className="mt-1">Vos SMS s’affichent sous « {sms.sender} » sur les téléphones des familles.</p>
+          : <p className="mt-1">En attendant, vos SMS partent sous « <b>{sms.sender}</b> » et sont signés « <b>{sms.signature || '—'}</b> » : les familles reconnaissent votre établissement et aucun message n’est bloqué. Délai habituel des opérateurs : quelques jours ouvrés.</p>}
+        {!sms.senderApproved && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" onClick={letter}><Download className="size-3.5" />Lettre de demande pré-remplie (PDF)</button>
+            <span className="self-center text-xs opacity-80">À signer, tamponner et transmettre avec l’agrément de l’établissement si le fournisseur le demande.</span>
+          </div>
+        )}
+      </>)}
+    </div>
   );
 }
 
@@ -681,7 +713,7 @@ function A11y({ colors }: { colors: Theme['colors'] }) {
 }
 
 // ─── Aperçus ────────────────────────────────────────────────────
-function Preview({ theme, eff, view }: { theme: Theme; eff: Eff; view: string }) {
+function Preview({ theme, eff, view, sms }: { theme: Theme; eff: Eff; view: string; sms?: SmsInfo }) {
   const style = { ...themeVars(theme), fontFamily: 'var(--font-sans)', fontSize: `${(theme.typography.baseSize / 14) * 16}px` } as CSSProperties;
   return (
     <div style={style} className="overflow-hidden rounded-2xl bg-app-bg ring-1 ring-slate-200">
@@ -697,7 +729,7 @@ function Preview({ theme, eff, view }: { theme: Theme; eff: Eff; view: string })
       )}
       {view === 'parent' && <ParentPreview t={theme} />}
       {view === 'document' && <DocumentPreview t={theme} eff={eff} />}
-      {view === 'sms' && <SmsPreview t={theme} eff={eff} />}
+      {view === 'sms' && <SmsPreview t={theme} eff={eff} sms={sms} />}
     </div>
   );
 }
@@ -808,13 +840,16 @@ function DocumentPreview({ t, eff }: { t: Theme; eff: Eff }) {
   );
 }
 
-function SmsPreview({ t, eff }: { t: Theme; eff: Eff }) {
-  const c = eff.communications as { smsSender: string; smsSignature: string };
+function SmsPreview({ t, eff, sms }: { t: Theme; eff: Eff; sms?: SmsInfo }) {
+  const draft = eff.communications as { smsSender: string; smsSignature: string };
+  // Ce que reçoivent réellement les familles : tant que le nom n'est pas approuvé, expéditeur de la plateforme + signature de l'école
+  const pending = !!sms && !sms.senderApproved && draft.smsSender === sms.desiredSender;
+  const c = pending ? { smsSender: sms!.sender, smsSignature: draft.smsSignature || sms!.signature } : draft;
   const msgs = ['Nouvelle note — Awa : Mathématiques · Devoir n° 2 : 16/20', 'Absence — Moussa était absent ce matin (8 h). Merci de justifier dans l’application.', 'Paiement reçu — 75 000 FCFA (reçu R2026-C-000214). Reste à payer : 25 000 FCFA.'];
   return (
     <div className="grid h-[30rem] place-items-center p-4">
       <div className="flex h-full w-60 flex-col overflow-hidden rounded-[2rem] bg-white shadow-lg ring-8 ring-slate-900">
-        <div className="border-b border-slate-100 bg-slate-50 px-3 py-3 text-center"><div className="mx-auto mb-1 grid size-9 place-items-center rounded-full bg-slate-300 text-xs font-semibold text-white">{(c.smsSender || '?').slice(0, 1)}</div><div className="text-xs font-semibold text-slate-900">{c.smsSender || '—'}</div><div className="text-[10px] text-slate-400">Expéditeur SMS</div></div>
+        <div className="border-b border-slate-100 bg-slate-50 px-3 py-3 text-center"><div className="mx-auto mb-1 grid size-9 place-items-center rounded-full bg-slate-300 text-xs font-semibold text-white">{(c.smsSender || '?').slice(0, 1)}</div><div className="text-xs font-semibold text-slate-900">{c.smsSender || '—'}</div><div className="text-[10px] text-slate-400">{pending ? `« ${draft.smsSender} » en attente d’approbation` : 'Expéditeur SMS'}</div></div>
         <div className="flex-1 space-y-2 p-3">
           {msgs.map((m) => <div key={m} className="max-w-[85%] rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-[11px] text-slate-800">{m}{c.smsSignature ? ` — ${c.smsSignature}` : ''}</div>)}
         </div>

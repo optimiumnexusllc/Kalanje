@@ -7,8 +7,10 @@ import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import type { Message } from '../../lib/types';
 import { C, s, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 export default function Thread() {
+  useBrand();
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const [body, setBody] = useState('');

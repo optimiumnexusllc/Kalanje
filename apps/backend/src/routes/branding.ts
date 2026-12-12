@@ -9,7 +9,9 @@ import { parse, zId } from '../lib/validate.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { ADMINS, me, requireRole } from '../middleware/auth.js';
 import { audit } from '../lib/audit.js';
-import { DEFAULT_BRANDING, loadBranding, mergeBranding, publicTheme, sanitizeCss, schoolFromHost, zBranding, type BrandingConfig } from '../lib/branding.js';
+import { DEFAULT_BRANDING, loadBranding, mergeBranding, publicTheme, sanitizeCss, schoolFromHost, smsBranding, zBranding, type BrandingConfig } from '../lib/branding.js';
+import { decideSender, listSenders, requestSender, syncSenderRequests } from '../lib/smsSenders.js';
+import { sendPdf, senderLetterPdf } from '../lib/pdf.js';
 
 const { brandings, brandingHistory, brandAssets, customDomains, schools } = schema;
 
@@ -92,6 +94,7 @@ brandingRouter.get('/', async (req, res) => {
     scope, config: row?.config ?? {}, version: row?.version ?? 0, updatedAt: row?.updatedAt ?? null,
     defaults: scope === 'platform' ? DEFAULT_BRANDING : mergeBranding(platform), effective,
     permissions: effective.permissions,
+    sms: await smsBranding(schoolId),
     theme: publicTheme(effective, school ? { id: school.id, name: school.name, slug: school.slug, type: school.type, motto: school.motto } : null),
   });
 });
@@ -129,7 +132,13 @@ async function save(req: Request, schoolId: string | null, cfgIn: BrandingConfig
     : await db.insert(brandings).values({ schoolId, config: cfg as Record<string, unknown>, version, updatedBy: me(req).id }).returning();
   await db.insert(brandingHistory).values({ brandingId: row.id, schoolId, version, config: cfg as Record<string, unknown>, createdBy: me(req).id });
   await audit(req, { action, entity: 'branding', entityId: row.id, schoolId, after: { version, sections: Object.keys(cfg), blocked } });
-  return { version, blocked };
+  // Nouveau nom d'expéditeur SMS : demande d'enregistrement créée automatiquement (soumise au fournisseur par le worker)
+  let senderRequest = null;
+  if (cfg.communications?.smsSender) {
+    senderRequest = await requestSender(schoolId, cfg.communications.smsSender, me(req).id);
+    if (senderRequest?.status === 'PENDING') await audit(req, { action: 'SMS_SENDER_REQUESTED', entity: 'sms_sender', entityId: senderRequest.id, schoolId, after: { sender: senderRequest.sender } });
+  }
+  return { version, blocked, senderStatus: senderRequest?.status ?? null };
 }
 
 brandingRouter.put('/', async (req, res) => {
@@ -231,4 +240,38 @@ brandingRouter.delete('/domains/:id', async (req, res) => {
   await db.delete(customDomains).where(and(eq(customDomains.id, parse(zId, req.params.id)), eq(customDomains.schoolId, schoolId!)));
   await audit(req, { action: 'DOMAIN_REMOVE', entity: 'custom_domain', entityId: req.params.id, schoolId });
   res.status(204).end();
+});
+
+// ─── Noms d'expéditeur SMS ───
+/** Lettre de demande d'enregistrement du nom d'expéditeur, pré-remplie, à signer et transmettre au fournisseur SMS. */
+brandingRouter.get('/sms-sender/letter.pdf', async (req, res) => {
+  const { schoolId } = scopeOf(req);
+  const sms = await smsBranding(schoolId);
+  const [school] = schoolId ? await db.select().from(schools).where(eq(schools.id, schoolId)) : [];
+  const { effective } = await loadBranding(schoolId);
+  sendPdf(res, `demande-expediteur-${sms.desiredSender.replace(/\s/g, '-')}.pdf`, (doc) => senderLetterPdf(doc, {
+    sender: sms.desiredSender, organisation: school?.name ?? effective.identity.productName, address: school?.address ?? null, city: school?.city ?? null,
+    phone: school?.phone ?? effective.identity.supportPhone, email: school?.email ?? effective.identity.supportEmail,
+    signatoryName: effective.documents.signatoryName, signatoryTitle: effective.documents.signatoryTitle, productName: effective.identity.productName,
+  }));
+});
+
+/** Super-administrateur : toutes les demandes de la plateforme. */
+brandingRouter.get('/sms-senders', requireRole('SUPER_ADMIN'), async (req, res) => {
+  const st = typeof req.query.status === 'string' && req.query.status ? req.query.status.split(',') : undefined;
+  res.json((await listSenders(st as never)).map(({ r, schoolName }) => ({ ...r, schoolName: schoolName ?? 'Plateforme' })));
+});
+
+brandingRouter.post('/sms-senders/:id/decision', requireRole('SUPER_ADMIN'), async (req, res) => {
+  const body = parse(z.object({ status: z.enum(['APPROVED', 'REJECTED', 'REVOKED']), reason: z.string().max(300).nullish(), providerRef: z.string().max(100).nullish() }), req.body);
+  if (body.status === 'REJECTED' && !body.reason) throw badRequest('Indiquez le motif du refus : il est affiché à l’établissement');
+  const r = await decideSender(parse(zId, req.params.id), body.status, { reason: body.reason, providerRef: body.providerRef, userId: me(req).id });
+  if (!r) throw notFound();
+  await audit(req, { action: `SMS_SENDER_${body.status}`, entity: 'sms_sender', entityId: r.id, schoolId: r.schoolId, after: { sender: r.sender, reason: body.reason ?? null } });
+  res.json(r);
+});
+
+/** Super-administrateur : soumettre maintenant les demandes au fournisseur et relever les décisions. */
+brandingRouter.post('/sms-senders/sync', requireRole('SUPER_ADMIN'), async (_req, res) => {
+  res.json(await syncSenderRequests());
 });

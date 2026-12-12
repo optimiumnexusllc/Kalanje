@@ -16,7 +16,7 @@ import { feesRouter } from './routes/fees.js';
 import { parentRouter } from './routes/parent.js';
 import { adminRouter } from './routes/admin.js';
 import { publicRouter } from './routes/public.js';
-import { syncAdminRouter, syncNodeRouter } from './routes/sync.js';
+import { syncAdminRouter, syncEnrollRouter, syncNodeRouter } from './routes/sync.js';
 import { brandingPublicRouter, brandingRouter, receiveBrandAsset } from './routes/branding.js';
 import { upload } from './middleware/upload.js';
 import fs from 'node:fs';
@@ -37,6 +37,8 @@ function accessLog(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+const INTERNAL_PATHS = ['/api/public/tls-allowed', '/api/health'];
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -51,7 +53,10 @@ export function createApp() {
   app.use((_req, res, next) => { res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()'); res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use(cors({ origin: config.corsOrigins.includes('*') ? true : config.corsOrigins, exposedHeaders: ['Content-Disposition', 'X-Request-Id'], maxAge: 600 }));
   app.use(compression());
-  app.use(rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 300, standardHeaders: true, legacyHeaders: false, skip: (req) => req.path.startsWith('/api/sync/') }));
+  app.use(rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 300, standardHeaders: true, legacyHeaders: false, skip: (req) => req.path.startsWith('/api/sync/') || INTERNAL_PATHS.includes(req.path) }));
+  // Appels internes du serveur web (autorisation des certificats) et sondes de santé : ils arrivent tous de la
+  // même adresse (Caddy). Dans la limite générale, une rafale de noms inventés bloquerait les certificats légitimes.
+  app.use(INTERNAL_PATHS, rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 6000, standardHeaders: true, legacyHeaders: false }));
 
   app.get('/api/health', async (_req, res) => {
     await adminPool.query('select 1');
@@ -59,6 +64,7 @@ export function createApp() {
   });
 
   // Synchronisation machine-à-machine : corps volumineux autorisés, jeton d'instance
+  app.use('/api/sync/enroll', express.json({ limit: '4kb' }), syncEnrollRouter);
   app.use('/api/sync', express.json({ limit: '20mb' }), syncNodeRouter);
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/public', brandingPublicRouter);

@@ -35,6 +35,17 @@ jobs:
       - run: npx tsc --noEmit --noUnusedLocals
       - run: npm test
       - run: npm run build
+      - name: Serveur web (Caddy) — test de bout en bout, central et instance locale
+        env:
+          DATABASE_URL: postgres://kalanje_app:app_dev_password@localhost:5432/kalanje_test
+          DATABASE_ADMIN_URL: postgres://kalanje:kalanje@localhost:5432/kalanje_test
+          UPLOAD_DIR: /tmp/kalanje-uploads
+          WORKERS_ENABLED: "false"
+        run: |
+          npx tsx src/db/seed.ts
+          node dist/index.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4000/api/health && break; sleep 1; done
+          sudo -E env "PATH=$PATH" TEST_EDGE=1 bash ../../ops/test-caddy.sh
 
   frontends:
     name: Console et portail — typage et build
@@ -65,6 +76,61 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/mobile/package-lock.json }
       - run: npm ci
       - run: npx tsc --noEmit
+
+  deploy-checks:
+    name: Déploiement — scripts, Compose, simulation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ShellCheck
+        run: shellcheck -S warning install.sh ops/kalanjectl ops/*.sh infra/db/init/*.sh
+      - name: Fichiers Docker Compose
+        run: |
+          printf 'DOMAIN=kalanje.test\nACME_EMAIL=ops@kalanje.test\nDB_ADMIN_PASSWORD=x\nDB_APP_PASSWORD=x\nJWT_SECRET=x\nJWT_REFRESH_SECRET=x\nENCRYPTION_KEY=x\nNODE_ID=x\nSYNC_TOKEN=x\nCENTRAL_URL=https://api.kalanje.test\nEDGE_IP=192.168.1.10\n' > .env
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.edge.yml config -q
+          rm .env
+      - name: Simulation de l'installateur (central et instance locale)
+        run: |
+          sudo bash install.sh central --domain kalanje.test --email ops@kalanje.test --admin admin@kalanje.test --dir /tmp/sim-c --source "$PWD" --skip-dns-check --yes --dry-run
+          sudo bash install.sh edge --central https://api.kalanje.test --code KJ-AAAA-BBBB-CCCC-DDDD --ip 192.168.1.10 --dir /tmp/sim-e --source "$PWD" --yes --dry-run
+
+  install-e2e:
+    name: Installation complète de bout en bout (serveur vierge)
+    needs: deploy-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Installation tout-en-un (TLS interne, compilation des images)
+        run: |
+          sudo bash install.sh central --domain kalanje.test --email ops@kalanje.test --admin admin@kalanje.test \
+            --tls internal --source "$PWD" --images build --yes
+      - name: Exploitation (kalanjectl)
+        run: |
+          sudo kalanjectl status
+          sudo kalanjectl smoke
+          sudo kalanjectl backup
+          sudo ls -l /var/backups/kalanje
+          sudo kalanjectl health
+          systemctl list-timers 'kalanje*' --no-pager
+          sudo test -s /root/kalanje-identifiants.txt
+      - name: Idempotence (seconde exécution sans perte de secrets ni de données)
+        run: |
+          before=$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)
+          admins=$(sudo docker compose -f /opt/kalanje/docker-compose.yml exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM users")
+          sudo bash install.sh central --domain kalanje.test --email ops@kalanje.test --admin admin@kalanje.test \
+            --tls internal --source "$PWD" --images build --yes
+          after=$(sudo sha256sum /opt/kalanje/.env | cut -d' ' -f1)
+          [ "$before" = "$after" ] || { echo "Les secrets ont changé !"; exit 1; }
+          [ "$admins" = "$(sudo docker compose -f /opt/kalanje/docker-compose.yml exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM users")" ]
+          echo "Seconde exécution sans effet de bord ✔"
+      - name: Diagnostic
+        if: always()
+        run: |
+          sudo kalanjectl doctor || true
+          sudo tail -n 120 /var/log/kalanje-install.log || true
+          sudo docker compose -f /opt/kalanje/docker-compose.yml logs --tail 80 || true
 
   security:
     name: Sécurité — dépendances et secrets

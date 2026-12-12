@@ -3,7 +3,7 @@ import { ScrollView, TextInput } from 'react-native';
 import { api, getSession, setSession } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Button, C, ErrorText, s, T } from '../components/ui';
-import { BRAND } from '../lib/brand';
+import { BRAND, useBrand } from '../lib/brand';
 
 export function PasswordForm({ forced, onDone }: { forced?: boolean; onDone?: () => void }) {
   const { refreshUser } = useAuth();
@@ -35,6 +35,7 @@ export function PasswordForm({ forced, onDone }: { forced?: boolean; onDone?: ()
 }
 
 export default function ChangePassword() {
+  useBrand();
   const { logout } = useAuth();
   return (
     <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>

@@ -7,6 +7,7 @@ import { useChildren } from '../../lib/children';
 import { fmtDate } from '../../lib/format';
 import type { Attachment, Homework, Resource } from '../../lib/types';
 import { Badge, C, Card, Empty, Loader, Screen, Segmented, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 export function Files({ items }: { items: Attachment[] }) {
   return (
@@ -21,6 +22,7 @@ export function Files({ items }: { items: Attachment[] }) {
 }
 
 export default function Devoirs() {
+  useBrand();
   const { current } = useChildren();
   const [tab, setTab] = useState<'week' | 'all' | 'res'>('week');
   const hw = useQuery({ queryKey: ['homework', current?.id, tab], queryFn: () => cachedGet<Homework[]>(`/parent/children/${current!.id}/homework?range=${tab === 'week' ? 'week' : 'all'}`), enabled: !!current && tab !== 'res' });

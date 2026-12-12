@@ -81,14 +81,16 @@ export function SyncPage() {
   const conflicts = useQuery({ queryKey: k('sync-conflicts'), queryFn: () => api.get<Conflict[]>('/sync-admin/conflicts') });
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('Serveur de l’établissement');
-  const [enrolled, setEnrolled] = useState<{ env: string } | null>(null);
+  type Enrolled = { env?: string; enrollmentCode: string; enrollmentExpiresAt: string; installCommand: string };
+  const [enrolled, setEnrolled] = useState<Enrolled | null>(null);
   const [revoking, setRevoking] = useState<SyncNode | null>(null);
   const now = useMutation({
     mutationFn: () => api.post<{ pushed: number; pulled: number }>('/sync-admin/now'),
     onSuccess: (r) => { qc.invalidateQueries(); toast('success', `Synchronisé : ${r.pushed} envoyé(s), ${r.pulled} reçu(s)`); },
     onError: (e) => toast('error', (e as Error).message),
   });
-  const enroll = useMutation({ mutationFn: () => api.post<{ env: string }>('/sync-admin/nodes', { name }), onSuccess: (r) => { setEnrolled(r); qc.invalidateQueries({ queryKey: k('sync-nodes') }); } });
+  const newCode = useMutation({ mutationFn: (id: string) => api.post<Enrolled>(`/sync-admin/nodes/${id}/enrollment-code`), onSuccess: (r) => { setEnrolled(r); setCreating(true); } });
+  const enroll = useMutation({ mutationFn: () => api.post<Enrolled>('/sync-admin/nodes', { name }), onSuccess: (r) => { setEnrolled(r); qc.invalidateQueries({ queryKey: k('sync-nodes') }); } });
   const revoke = useMutation({ mutationFn: (id: string) => api.del(`/sync-admin/nodes/${id}`), onSuccess: () => { setRevoking(null); qc.invalidateQueries({ queryKey: k('sync-nodes') }); toast('success', 'Instance révoquée'); } });
   const resolve = useMutation({ mutationFn: (p: { id: string; action: 'dismiss' | 'retry' }) => api.post(`/sync-admin/conflicts/${p.id}/resolve`, { action: p.action }), onSuccess: () => qc.invalidateQueries({ queryKey: k('sync-conflicts') }), onError: (e) => toast('error', (e as Error).message) });
   const s = status.data;
@@ -122,7 +124,10 @@ export function SyncPage() {
                   <td className="td font-mono text-xs">{n.id}</td>
                   <td className="td text-xs">{n.lastSeenAt ? <>{fmtDateTime(n.lastSeenAt)}<div className="text-slate-400">{n.lastIp}</div></> : 'jamais'}</td>
                   <td className="td">{n.revokedAt ? <Badge tone="red">Révoquée</Badge> : n.online ? <Badge tone="green">En ligne</Badge> : <Badge tone="amber">Hors ligne</Badge>}</td>
-                  <td className="td text-right">{!n.revokedAt && <button className="btn-ghost p-1.5 text-red-600" title="Révoquer" onClick={() => setRevoking(n)}><Trash2 className="size-4" /></button>}</td>
+                  <td className="td whitespace-nowrap text-right">{!n.revokedAt && <>
+                    <button className="btn-ghost px-2 py-1 text-xs" title="Nouveau code d’enrôlement (réinstallation, remplacement du mini-PC)" disabled={newCode.isPending} onClick={() => newCode.mutate(n.id)}><KeyRound className="size-4" />Réinstaller</button>
+                    <button className="btn-ghost p-1.5 text-red-600" title="Révoquer" onClick={() => setRevoking(n)}><Trash2 className="size-4" /></button>
+                  </>}</td>
                 </tr>
               ))}
             </Table>
@@ -149,13 +154,28 @@ export function SyncPage() {
       </Card>
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Enrôler une instance locale" wide
-        footer={enrolled ? <button className="btn-primary" onClick={() => setCreating(false)}>J’ai copié la configuration</button>
-          : <><button className="btn-secondary" onClick={() => setCreating(false)}>Annuler</button><button className="btn-primary" disabled={enroll.isPending || name.length < 2} onClick={() => enroll.mutate()}>Générer le jeton</button></>}>
+        footer={enrolled ? <button className="btn-primary" onClick={() => { setCreating(false); setEnrolled(null); setName(''); }}>Terminé</button>
+          : <><button className="btn-secondary" onClick={() => setCreating(false)}>Annuler</button><button className="btn-primary" disabled={enroll.isPending || name.length < 2} onClick={() => enroll.mutate()}>Générer la commande d’installation</button></>}>
         {enrolled ? (
-          <div className="space-y-3 text-sm">
-            <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>Ce jeton ne sera plus jamais affiché. Copiez-le maintenant dans le fichier <code>.env</code> du serveur local de l’établissement.</span></div>
-            <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-emerald-200">{enrolled.env}</pre>
-            <button className="btn-secondary" onClick={() => { navigator.clipboard.writeText(enrolled.env); toast('success', 'Configuration copiée'); }}><Copy className="size-4" />Copier</button>
+          <div className="space-y-4 text-sm">
+            <div>
+              <div className="mb-1 font-medium text-slate-800">1. Sur le mini-PC de l’établissement (Ubuntu ou Debian, câblé au réseau de l’école), exécutez :</div>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-slate-900 p-4 text-xs text-emerald-200">{enrolled.installCommand}</pre>
+              <button className="btn-secondary mt-2" onClick={() => { navigator.clipboard.writeText(enrolled.installCommand); toast('success', 'Commande copiée'); }}><Copy className="size-4" />Copier la commande</button>
+            </div>
+            <div className="rounded-lg border border-slate-200 p-3">
+              <div className="text-xs text-slate-500">Code d’enrôlement (à saisir si l’installateur le demande)</div>
+              <div className="mt-1 font-mono text-lg font-semibold tracking-wider text-slate-900">{enrolled.enrollmentCode}</div>
+              <div className="text-xs text-slate-500">Usage unique, valable jusqu’au {fmtDateTime(enrolled.enrollmentExpiresAt)}.</div>
+            </div>
+            <p className="text-slate-600">2. L’installateur fait tout le reste : Docker, secrets, configuration, certificats du réseau local, sauvegardes, première synchronisation. Il affiche à la fin les adresses du portail et de la console sur le réseau de l’école.</p>
+            {enrolled.env && (
+              <details className="text-xs text-slate-500">
+                <summary className="cursor-pointer">Installation manuelle (avancé)</summary>
+                <div className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>Ce jeton ne sera plus affiché ; il est remplacé dès que le code d’enrôlement est utilisé.</span></div>
+                <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-emerald-200">{enrolled.env}</pre>
+              </details>
+            )}
           </div>
         ) : (
           <div className="space-y-3">

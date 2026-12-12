@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# ════════════════════════════════════════════════════════════════════
+#  kalanjectl — exploitation de Kalanjɛ (serveur central ou instance locale)
+#
+#    kalanjectl status                 état des services, version, sauvegardes, certificat, synchronisation
+#    kalanjectl update [--ref v1.2.0]  sauvegarde → mise à jour → vérification ; retour arrière automatique si échec
+#    kalanjectl backup                 sauvegarde chiffrée (base + fichiers)
+#    kalanjectl restore <db.enc> [uploads.enc]
+#    kalanjectl doctor                 diagnostic complet avec conseils
+#    kalanjectl health [--repair]      contrôle rapide (et redémarrage de ce qui ne répond pas)
+#    kalanjectl smoke                  tests de fumée
+#    kalanjectl logs [service] [-f]    journaux (api, web, admin, caddy, db)
+#    kalanjectl create-admin <email>   nouveau super-administrateur (serveur central)
+#    kalanjectl enroll <KJ-…>          ré-enrôler l'instance locale (remplacement du mini-PC)
+#    kalanjectl cert                   certificat racine à installer sur les postes (instance locale)
+#    kalanjectl restart | stop | start | version | uninstall [--purge]
+# ════════════════════════════════════════════════════════════════════
+set -Eeuo pipefail
+CONF=/etc/kalanje.conf
+# shellcheck disable=SC1090
+[[ -r $CONF ]] && . "$CONF"
+DIR="${KALANJE_DIR:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
+MODE="${KALANJE_MODE:-central}"
+COMPOSE_FILE="${KALANJE_COMPOSE:-$([[ $MODE == edge ]] && echo docker-compose.edge.yml || echo docker-compose.yml)}"
+LOG=/var/log/kalanje-ops.log
+
+if [[ -t 1 ]]; then G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; B=$'\e[1m'; N=$'\e[0m'; else G=; Y=; R=; B=; N=; fi
+ok()   { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '  %s⚠%s %s\n' "$Y" "$N" "$*"; }
+bad()  { printf '  %s✘%s %s\n' "$R" "$N" "$*"; }
+die()  { printf '%s✘ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+logl() { printf '[%s] %s\n' "$(date -Is)" "$*" >> "$LOG" 2>/dev/null || true; }
+compose() { (cd "$DIR" && docker compose -f "$COMPOSE_FILE" "$@"); }
+env_get() { grep -E "^$1=" "$DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
+api_ok() { compose exec -T api wget -qO- http://127.0.0.1:4000/api/health 2>/dev/null | grep -q '"ok"'; }
+need_root() { [[ $EUID -eq 0 ]] || die "Exécutez avec sudo."; }
+
+version() { printf 'Kalanjɛ %s (%s) — mode %s — %s\n' "$(env_get KALANJE_VERSION)" "$(git -C "$DIR" describe --tags --always 2>/dev/null || echo source)" "$MODE" "$DIR"; }
+
+cert_expiry() {
+  local host="$1" end
+  end=$(echo | timeout 8 openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2) || true
+  [[ -n "$end" ]] || return 1
+  echo $(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+}
+
+last_backup_age_h() {
+  local d; d="$(env_get BACKUP_DIR)"; d="${d:-/var/backups/kalanje}"
+  local f; f=$(ls -1t "$d"/db-*.dump.enc 2>/dev/null | head -1) || true
+  [[ -n "$f" ]] || return 1
+  echo $(( ($(date +%s) - $(stat -c %Y "$f")) / 3600 ))
+}
+
+status() {
+  printf '%s%s%s\n' "$B" "$(version)" "$N"
+  compose ps --format '  {{.Service}}\t{{.Status}}' 2>/dev/null || bad "Docker Compose indisponible"
+  api_ok && ok "API opérationnelle" || bad "API ne répond pas"
+  if h=$(last_backup_age_h); then (( h <= 26 )) && ok "Dernière sauvegarde : il y a ${h} h" || warn "Dernière sauvegarde : il y a ${h} h"; else warn "Aucune sauvegarde trouvée"; fi
+  if [[ $MODE == central ]]; then
+    local dom; dom=$(env_get DOMAIN)
+    if [[ "$(env_get KALANJE_TLS)" != "local_certs" ]] && days=$(cert_expiry "admin.$dom"); then
+      (( days > 14 )) && ok "Certificat HTTPS : expire dans $days jours (renouvellement automatique)" || warn "Certificat HTTPS : expire dans $days jours"
+    fi
+  else
+    local last; last=$(compose exec -T db psql -U kalanje -d kalanje -Atc "SELECT value FROM sync_state WHERE key = 'last_success_at'" 2>/dev/null || true)
+    local pending; pending=$(compose exec -T db psql -U kalanje -d kalanje -Atc "SELECT count(*) FROM sync_log WHERE origin = '$(env_get NODE_ID)' AND seq > COALESCE((SELECT value::bigint FROM sync_state WHERE key = 'push_cursor'), 0)" 2>/dev/null || echo '?')
+    [[ -n "$last" ]] && ok "Dernière synchronisation : $last · $pending modification(s) en attente d'envoi" || warn "Jamais synchronisée (connexion Internet ?)"
+  fi
+  df -h "$DIR" | awk 'NR==2 {printf "  · Disque : %s utilisés sur %s (%s)\n", $3, $2, $5}'
+}
+
+backup() {
+  need_root
+  logl "sauvegarde"
+  bash "$DIR/ops/backup.sh" "$COMPOSE_FILE"
+}
+
+restore() {
+  need_root
+  [[ -n "${1:-}" ]] || die "Usage : kalanjectl restore <db-….dump.enc> [uploads-….tar.gz.enc]"
+  logl "restauration $1"
+  bash "$DIR/ops/restore.sh" "$1" "${2:-}" "$COMPOSE_FILE"
+}
+
+smoke() {
+  if [[ $MODE == central ]]; then
+    local extra=(); [[ "$(env_get KALANJE_TLS)" == "local_certs" ]] && extra=(--insecure --resolve 127.0.0.1)
+    bash "$DIR/ops/smoke-test.sh" central "$(env_get DOMAIN)" "${extra[@]}"
+  else
+    bash "$DIR/ops/smoke-test.sh" edge "$(env_get EDGE_IP)"
+  fi
+}
+
+health() { # contrôle silencieux (timer systemd toutes les 5 minutes)
+  local repair=0; [[ "${1:-}" == "--repair" ]] && repair=1
+  local failed=()
+  while read -r svc state; do
+    [[ -z "$svc" ]] && continue
+    [[ "$state" =~ ^(running|healthy)$ ]] || failed+=("$svc")
+  done < <(compose ps --format '{{.Service}} {{if .Health}}{{.Health}}{{else}}{{.State}}{{end}}' 2>/dev/null)
+  api_ok || failed+=(api)
+  if (( ${#failed[@]} == 0 )); then [[ -t 1 ]] && ok "Tous les services répondent"; return 0; fi
+  mapfile -t failed < <(printf '%s\n' "${failed[@]}" | sort -u)
+  logl "services en échec : ${failed[*]}"
+  if (( repair )); then
+    compose up -d >/dev/null 2>&1 || true
+    compose restart "${failed[@]}" >/dev/null 2>&1 || true
+    logl "redémarrage : ${failed[*]}"
+    sleep 20; api_ok && logl "rétabli" || logl "TOUJOURS EN ÉCHEC : intervention nécessaire (kalanjectl doctor)"
+  else
+    bad "Services en échec : ${failed[*]} (kalanjectl health --repair)"; return 1
+  fi
+}
+
+update() {
+  need_root
+  local ref="" images="auto"
+  while [[ $# -gt 0 ]]; do case "$1" in --ref) ref="$2"; shift ;; --build) images="build" ;; esac; shift; done
+  local prev_commit prev_version
+  prev_commit=$(git -C "$DIR" rev-parse HEAD 2>/dev/null || echo "")
+  prev_version=$(env_get KALANJE_VERSION)
+  ref="${ref:-$(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null | sed 's/^HEAD$/main/')}"
+  echo "${B}Mise à jour vers $ref${N} (actuelle : $prev_version)"
+  logl "mise à jour $prev_version → $ref"
+  echo "· Sauvegarde préalable…"; bash "$DIR/ops/backup.sh" "$COMPOSE_FILE" >/dev/null && ok "Sauvegarde effectuée"
+  rollback() {
+    warn "Échec : retour à la version $prev_version"
+    logl "retour arrière vers $prev_version"
+    [[ -n "$prev_commit" ]] && git -C "$DIR" checkout --quiet --force "$prev_commit"
+    sed -i "s|^KALANJE_VERSION=.*|KALANJE_VERSION=$prev_version|" "$DIR/.env"
+    compose up -d --remove-orphans >/dev/null 2>&1 || true
+    die "Mise à jour annulée. Si la base a été migrée, restaurez la sauvegarde préalable : kalanjectl restore …"
+  }
+  # Réutilise l'installateur (idempotent) : code, configuration, images, démarrage, tests
+  local args=("$MODE" --dir "$DIR" --ref "$ref" --images "$images" --yes --skip-dns-check)
+  if [[ $MODE == central ]]; then
+    args+=(--domain "$(env_get DOMAIN)" --email "$(env_get ACME_EMAIL)")
+    [[ "$(env_get KALANJE_TLS)" == "local_certs" ]] && args+=(--tls internal)
+  else
+    args+=(--central "$(env_get CENTRAL_URL)" --ip "$(env_get EDGE_IP)" --host "$(env_get EDGE_HOST)")
+  fi
+  git -C "$DIR" fetch --quiet --tags origin 2>/dev/null || true
+  local installer="$DIR/install.sh"
+  git -C "$DIR" show "origin/$ref:install.sh" > /tmp/kalanje-install.sh 2>/dev/null || git -C "$DIR" show "$ref:install.sh" > /tmp/kalanje-install.sh 2>/dev/null && installer=/tmp/kalanje-install.sh
+  bash "$installer" "${args[@]}" || rollback
+  ok "Mise à jour terminée : $(version)"
+}
+
+doctor() {
+  echo "${B}Diagnostic Kalanjɛ${N} — $(version)"
+  local issues=0
+  chk() { if eval "$2"; then ok "$1"; else bad "$1 — $3"; issues=$((issues + 1)); fi; }
+  chk "Docker actif" "systemctl is-active --quiet docker 2>/dev/null || docker info >/dev/null 2>&1" "systemctl start docker"
+  chk "Fichier .env présent et protégé (600)" "[[ \$(stat -c %a '$DIR/.env' 2>/dev/null) == 600 ]]" "chmod 600 $DIR/.env"
+  chk "API opérationnelle" "api_ok" "kalanjectl logs api"
+  chk "Heure synchronisée (indispensable à la double authentification)" "timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes" "timedatectl set-ntp true"
+  local free; free=$(df -Pk "$DIR" | awk 'NR==2 {print int($4/1048576)}')
+  chk "Espace disque suffisant (${free} Go libres)" "(( free >= 5 ))" "libérez de l'espace : docker system prune -af ; anciennes sauvegardes"
+  local mem; mem=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  chk "Mémoire disponible (${mem} Mo)" "(( mem >= 300 ))" "redémarrez les services ou augmentez la mémoire"
+  if h=$(last_backup_age_h); then chk "Sauvegarde récente (il y a ${h} h)" "(( h <= 26 ))" "kalanjectl backup ; systemctl status kalanje-backup.timer"
+  else chk "Sauvegarde présente" "false" "kalanjectl backup"; fi
+  chk "Tâches planifiées actives" "systemctl is-enabled --quiet kalanje-backup.timer 2>/dev/null && systemctl is-enabled --quiet kalanje-health.timer 2>/dev/null" "relancez install.sh"
+  if [[ $MODE == central ]]; then
+    local dom; dom=$(env_get DOMAIN)
+    local ip; ip=$(curl -fsS4 --max-time 6 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+    for h in "$dom" "admin.$dom" "api.$dom" "parents.$dom"; do
+      chk "DNS $h → $ip" "[[ \$(getent ahostsv4 '$h' | awk 'NR==1{print \$1}') == '$ip' ]]" "enregistrement A vers $ip"
+    done
+    if [[ "$(env_get KALANJE_TLS)" != "local_certs" ]]; then
+      local days; days=$(cert_expiry "admin.$dom" || echo -1)
+      chk "Certificat HTTPS valide ($days jours)" "(( days > 7 ))" "vérifiez le DNS et les ports 80/443 ; kalanjectl logs caddy"
+    fi
+    chk "Passerelle SMS configurée" "[[ '$(env_get SMS_PROVIDER)' != 'console' ]]" "ajoutez SMS_PROVIDER=http, SMS_HTTP_URL, SMS_HTTP_TOKEN dans .env puis kalanjectl restart"
+  else
+    chk "Serveur central joignable" "curl -fsS --max-time 8 '$(env_get CENTRAL_URL)/api/health' >/dev/null" "connexion Internet coupée : la plateforme continue de fonctionner, la synchronisation reprendra seule"
+    chk "Certificat racine disponible" "curl --noproxy '*' -fs --max-time 5 'http://$(env_get EDGE_IP)/kalanje-racine.crt' | grep -q BEGIN" "kalanjectl logs caddy"
+  fi
+  echo; (( issues == 0 )) && ok "Aucun problème détecté" || warn "$issues point(s) à corriger (conseils ci-dessus)"
+  return $(( issues > 0 ))
+}
+
+create_admin() {
+  [[ $MODE == central ]] || die "Sur le serveur central uniquement"
+  [[ -n "${1:-}" ]] || die "Usage : kalanjectl create-admin <email> [prénom] [nom]"
+  compose exec -T api node dist/cli/create-super-admin.js "$@"
+}
+
+enroll() {
+  need_root
+  [[ $MODE == edge ]] || die "Sur une instance locale uniquement"
+  [[ -n "${1:-}" ]] || die "Usage : kalanjectl enroll <KJ-XXXX-XXXX-XXXX-XXXX>"
+  bash "$DIR/install.sh" edge --dir "$DIR" --central "$(env_get CENTRAL_URL)" --code "$1" --ip "$(env_get EDGE_IP)" --host "$(env_get EDGE_HOST)" --yes --source "$DIR"
+}
+
+cert() {
+  [[ $MODE == edge ]] || die "Sur une instance locale uniquement"
+  echo "Certificat racine : $DIR/kalanje-racine.crt"
+  echo "Téléchargement depuis un poste de l'école : http://$(env_get EDGE_IP)/kalanje-racine.crt"
+  echo "Windows : double-clic › Installer › Ordinateur local › « Autorités de certification racines de confiance »."
+  echo "Android : Paramètres › Sécurité › Chiffrement › Installer un certificat › Certificat CA."
+}
+
+uninstall() {
+  need_root
+  local purge=0; [[ "${1:-}" == "--purge" ]] && purge=1
+  read -r -p "Arrêter et désinstaller Kalanjɛ$( (( purge )) && echo ' ET SUPPRIMER TOUTES LES DONNÉES') ? Tapez DESINSTALLER : " a
+  [[ "$a" == "DESINSTALLER" ]] || die "Annulé."
+  systemctl disable --now kalanje.service kalanje-backup.timer kalanje-health.timer 2>/dev/null || true
+  rm -f /etc/systemd/system/kalanje*.service /etc/systemd/system/kalanje*.timer /usr/local/bin/kalanjectl /etc/kalanje.conf
+  systemctl daemon-reload 2>/dev/null || true
+  if (( purge )); then compose down -v; rm -rf "$DIR"; echo "Données supprimées (les sauvegardes de /var/backups/kalanje sont conservées)."
+  else compose down; echo "Services arrêtés. Données et sauvegardes conservées ($DIR, volumes Docker)."; fi
+}
+
+cmd="${1:-status}"; shift || true
+case "$cmd" in
+  status) status ;; backup) backup ;; restore) restore "$@" ;; update|upgrade) update "$@" ;;
+  doctor) doctor ;; health) health "$@" ;; smoke) smoke ;;
+  logs) compose logs --tail 200 "$@" ;;
+  restart) compose restart "$@" ;; stop) compose stop ;; start) compose up -d ;;
+  create-admin) create_admin "$@" ;; enroll) enroll "$@" ;; cert) cert ;;
+  version|--version) version ;; uninstall) uninstall "$@" ;;
+  -h|--help|help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "Commande inconnue : $cmd (kalanjectl help)" ;;
+esac

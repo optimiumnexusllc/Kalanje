@@ -7,8 +7,10 @@ import { useChildren } from '../../lib/children';
 import { fmtDate, fmtNum, gradeColor, TYPE_LABEL } from '../../lib/format';
 import type { ChildDetail, Grades } from '../../lib/types';
 import { Button, C, Card, Empty, ErrorText, Loader, Screen, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 export default function Notes() {
+  useBrand();
   const { current } = useChildren();
   const detail = useQuery({ queryKey: ['child', current?.id], queryFn: () => cachedGet<ChildDetail>(`/parent/children/${current!.id}`), enabled: !!current });
   const [periodId, setPeriodId] = useState('');

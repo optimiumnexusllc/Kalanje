@@ -23,10 +23,10 @@ https://{$EDGE_HOST}, https://{$EDGE_IP} {
 	import securite
 	tls internal
 	handle /api/* {
-		reverse_proxy api:4000
+		reverse_proxy {$API_UPSTREAM:api:4000}
 	}
 	handle {
-		reverse_proxy web:8080
+		reverse_proxy {$WEB_UPSTREAM:web:8080}
 	}
 }
 
@@ -35,13 +35,23 @@ https://{$EDGE_HOST}:8443, https://{$EDGE_IP}:8443 {
 	import securite
 	tls internal
 	handle /api/* {
-		reverse_proxy api:4000
+		reverse_proxy {$API_UPSTREAM:api:4000}
 	}
 	handle {
-		reverse_proxy admin:8080
+		reverse_proxy {$ADMIN_UPSTREAM:admin:8080}
 	}
 }
 
+# HTTP : certificat racine de l'école (à installer une fois sur chaque poste), puis redirection vers HTTPS
 http://{$EDGE_HOST}, http://{$EDGE_IP} {
-	redir https://{host}{uri} permanent
+	handle /kalanje-racine.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=kalanje-racine.crt"
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
 }

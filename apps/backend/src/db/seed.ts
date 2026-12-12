@@ -346,6 +346,11 @@ export async function seedDatabase(opts: { quiet?: boolean } = {}) {
     } },
   ]).returning();
   await db.insert(S.brandingHistory).values(brands.map((b) => ({ brandingId: b.id, schoolId: b.schoolId, version: 1, config: b.config })));
+  // Noms d'expéditeur SMS : l'un approuvé par l'opérateur, l'autre en attente (SMS envoyés sous « Kalanje », signés « Médersa Nour Al-Ilm »)
+  await db.insert(S.smsSenders).values([
+    { schoolId: schoolB.id, sender: 'LesEtoiles', status: 'APPROVED', provider: 'manuel', requestedAt: addDays(today, -20), decidedAt: addDays(today, -12) },
+    { schoolId: provisioned.MNI, sender: 'MedersaNour', status: 'PENDING', provider: 'manuel', requestedAt: addDays(today, -2) },
+  ]);
 
   log('✔ Données de démonstration créées');
   log('  Super-admin     : admin@kalanje.com / Admin@2026');

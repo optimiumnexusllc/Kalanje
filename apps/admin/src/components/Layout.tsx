@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3, BookOpen, Building2, CalendarCheck, ChevronDown, ClipboardList, CornerDownLeft, CreditCard, GraduationCap, LayoutDashboard, LogOut, Megaphone,
-  Menu, MessageSquare, Palette, School, ScrollText, Search, Settings, UserCog, Users, X, NotebookPen, RefreshCw, ShieldCheck,
+  Menu, MessageSquare, MessageSquareText, Palette, School, ScrollText, Search, Settings, UserCog, Users, X, NotebookPen, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { activeSchoolId, api, qs, setActiveSchool } from '../lib/api';
@@ -18,6 +18,7 @@ const NAV: { section: string; items: Item[] }[] = [
   { section: 'Pilotage', items: [
     { to: '/', label: 'Tableau de bord', icon: <LayoutDashboard className="size-4" />, keywords: 'accueil statistiques' },
     { to: '/etablissements', label: 'Établissements', icon: <Building2 className="size-4" />, roles: ['SUPER_ADMIN'], keywords: 'écoles lycées médersas centres' },
+    { to: '/expediteurs-sms', label: 'Expéditeurs SMS', icon: <MessageSquareText className="size-4" />, roles: ['SUPER_ADMIN'], keywords: 'sender id opérateurs orange moov' },
   ] },
   { section: 'Scolarité', items: [
     { to: '/eleves', label: 'Élèves', icon: <GraduationCap className="size-4" />, keywords: 'apprenants inscription import' },
@@ -226,7 +227,7 @@ export function Layout() {
         </header>
         <main className="flex-1 overflow-y-auto">
           <div key={loc.pathname} className="animate-page mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
-            {user.role === 'SUPER_ADMIN' && !activeSchoolId() && !['/etablissements', '/personnalisation', '/securite'].includes(loc.pathname)
+            {user.role === 'SUPER_ADMIN' && !activeSchoolId() && !['/etablissements', '/personnalisation', '/securite', '/expediteurs-sms'].includes(loc.pathname)
               ? <div className="card flex items-center gap-3 p-6 text-sm text-slate-600"><ClipboardList className="size-5 text-brand-600" />Choisissez un établissement dans le menu de gauche pour accéder à ses données, ou gérez les <NavLink className="font-medium text-brand-600 underline" to="/etablissements">établissements</NavLink> et la <NavLink className="font-medium text-brand-600 underline" to="/personnalisation">marque de la plateforme</NavLink>.</div>
               : <Outlet />}
           </div>

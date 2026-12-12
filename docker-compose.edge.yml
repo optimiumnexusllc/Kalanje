@@ -2,8 +2,8 @@
 # Kalanje — INSTANCE LOCALE (serveur installé dans l'établissement)
 # Fonctionne sans Internet sur le réseau de l'école ; se synchronise avec le
 # serveur central dès que la connexion revient.
-#   cp .env.edge.example .env  →  coller NODE_ID / SYNC_TOKEN fournis à l'enrôlement
-#   docker compose -f docker-compose.edge.yml up -d --build
+#   Installation automatisée : commande fournie par la console (Synchronisation › Enrôler),
+#   qui appelle install.sh edge --central … --code KJ-…
 # ════════════════════════════════════════════════════════════════════
 x-hardening: &hardening
   restart: unless-stopped
@@ -30,6 +30,7 @@ services:
 
   api:
     <<: *hardening
+    image: ${KALANJE_REGISTRY:-ghcr.io/optimiumnexusllc}/kalanje-api:${KALANJE_VERSION:-latest}
     build: ./apps/backend
     read_only: true
     tmpfs: ["/tmp"]
@@ -55,6 +56,7 @@ services:
 
   web:
     <<: *hardening
+    image: ${KALANJE_REGISTRY:-ghcr.io/optimiumnexusllc}/kalanje-web:${KALANJE_VERSION:-latest}
     build: ./apps/web
     read_only: true
     tmpfs: ["/tmp", "/var/cache/nginx"]
@@ -62,6 +64,7 @@ services:
 
   admin:
     <<: *hardening
+    image: ${KALANJE_REGISTRY:-ghcr.io/optimiumnexusllc}/kalanje-admin:${KALANJE_VERSION:-latest}
     build: ./apps/admin
     read_only: true
     tmpfs: ["/tmp", "/var/cache/nginx"]

@@ -20,6 +20,7 @@ import { AnnouncementsPage, MessagesPage } from './pages/Comms';
 import { FeesPage } from './pages/Fees';
 import { AuditPage, SchoolsPage, SettingsPage } from './pages/Admin';
 import { SecurityPage, SyncPage } from './pages/Security';
+import { SmsSendersPage } from './pages/SmsSenders';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -61,6 +62,7 @@ function App() {
         <Route path="parametres" element={<Protected admin><SettingsPage /></Protected>} />
         <Route path="personnalisation" element={<Protected admin><Suspense fallback={null}><BrandingStudioPage /></Suspense></Protected>} />
         <Route path="etablissements" element={<SchoolsPage />} />
+        <Route path="expediteurs-sms" element={<SmsSendersPage />} />
         <Route path="securite" element={<SecurityPage />} />
         <Route path="synchronisation" element={<Protected admin><SyncPage /></Protected>} />
         <Route path="*" element={<Navigate to="/" replace />} />

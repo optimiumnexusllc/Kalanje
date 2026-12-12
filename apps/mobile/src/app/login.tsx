@@ -4,9 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Button, C, ErrorText, s, T } from '../components/ui';
-import { BRAND } from '../lib/brand';
+import { BRAND, useBrand } from '../lib/brand';
 
 export default function Login() {
+  useBrand();
   const { login, verifyMfa } = useAuth();
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login');

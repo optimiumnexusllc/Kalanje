@@ -412,6 +412,10 @@ export const syncNodes = pgTable('sync_nodes', {
   lastSeenAt: ts('last_seen_at'),
   lastIp: text('last_ip'),
   revokedAt: ts('revoked_at'),
+  /** Code d'enrôlement à usage unique (haché) et son expiration ; date de l'enrôlement effectif. */
+  enrollCodeHash: text('enroll_code_hash'),
+  enrollExpiresAt: ts('enroll_expires_at'),
+  enrolledAt: ts('enrolled_at'),
   createdBy: uuid('created_by'),
   createdAt: createdAt(),
 });
@@ -491,4 +495,21 @@ export const parentLinkConsents = pgTable('parent_link_consents', {
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
   createdAt: createdAt(),
+});
+
+/** Registre des noms d'expéditeur SMS : un nom n'est utilisé qu'une fois approuvé par l'opérateur (null = plateforme). */
+export const smsSenders = pgTable('sms_senders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'cascade' }),
+  sender: text('sender').notNull(),
+  status: text('status').$type<'PENDING' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'REVOKED'>().notNull().default('PENDING'),
+  provider: text('provider'),
+  providerRef: text('provider_ref'),
+  reason: text('reason'),
+  requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }),
+  decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  requestedAt: ts('requested_at').notNull().defaultNow(),
+  submittedAt: ts('submitted_at'),
+  decidedAt: ts('decided_at'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 });

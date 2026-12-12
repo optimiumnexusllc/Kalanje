@@ -11,7 +11,8 @@ lycées, écoles franco-arabes et médersas, centres de formation professionnell
 
 [![CI](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/ci.yml/badge.svg)](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/codeql.yml/badge.svg)](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/codeql.yml)
-![Tests](https://img.shields.io/badge/tests-61%20réussis-047857)
+![Tests](https://img.shields.io/badge/tests-66%20réussis-047857)
+![Installation](https://img.shields.io/badge/installation-une%20commande-0f766e)
 ![Marque blanche](https://img.shields.io/badge/marque-blanche-3730a3)
 ![Licence](https://img.shields.io/badge/licence-propriétaire-8a6510)
 ![Fait pour le Mali](https://img.shields.io/badge/fait%20pour-le%20Mali-d4a017)
@@ -103,6 +104,10 @@ d’appliquer sa marque partout : console, espace parents, application mobile et
 | Un enfant, l’autre école, l’autre marque | Connexion à la marque de l’école | Droits fixés par la plateforme |
 |:---:|:---:|:---:|
 | <img src="docs/captures/m9-autre-ecole-autre-marque.png" width="230"> | <img src="docs/captures/m10-connexion-marque-ecole.png" width="230"> | <img src="docs/captures/22-droits-plateforme.png" width="420"> |
+
+| Nom d’expéditeur SMS en attente : SMS signés de l’école | Registre des expéditeurs (super-administrateur) |
+|:---:|:---:|
+| ![Expéditeur SMS](docs/captures/24-expediteur-sms-en-attente.png) | ![Expéditeurs SMS](docs/captures/25-expediteurs-sms.png) |
 
 Guide complet : [docs/MARQUE_BLANCHE.md](docs/MARQUE_BLANCHE.md) · Identité par défaut : [docs/CHARTE_GRAPHIQUE.md](docs/CHARTE_GRAPHIQUE.md)
 
@@ -202,7 +207,7 @@ Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | Fichiers | Contrôle de la **signature binaire**, noms aléatoires, téléchargement isolé (`sandbox`) |
 | Transport | HTTPS automatique, HSTS, CSP stricte, en-têtes durcis, CORS en liste blanche |
 | Infrastructure | Conteneurs non-root en lecture seule, base sur réseau interne, sauvegardes chiffrées, script de durcissement du VPS |
-| Chaîne logicielle | CI sur base PostgreSQL réelle, CodeQL, `npm audit`, Gitleaks, Dependabot |
+| Chaîne logicielle | CI sur base PostgreSQL réelle, test réel du serveur web (certificats à la demande), **installation complète de bout en bout**, ShellCheck, CodeQL, `npm audit`, Gitleaks, Dependabot, images signées (SBOM, provenance) |
 
 Détails : [docs/SECURITE.md](docs/SECURITE.md) · Signaler une faille : [SECURITY.md](SECURITY.md)
 
@@ -243,17 +248,38 @@ npm run dev:web      # portail parents  → http://localhost:5173
 
 ```bash
 createdb -U kalanje kalanje_test && createdb -U kalanje kalanje_edge_test
-npm test   # 61 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, synchronisation sur deux bases, marque blanche
+npm test   # 66 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, synchronisation sur deux bases, marque blanche
 ```
 
 ## 🌍 Mise en production
 
+**Une commande, de la machine vierge à la plateforme en ligne** : contrôles (système, DNS, ports), Docker, durcissement, secrets,
+images, base de données, super-administrateur, HTTPS, sauvegardes chiffrées quotidiennes, surveillance avec redémarrage automatique
+et tests de fumée.
+
+```bash
+# Serveur central
+curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh | sudo bash -s -- \
+  central --domain kalanje.com --email ops@kalanje.com --admin admin@kalanje.com
+
+# Instance locale d'un établissement : commande prête à copier dans la console (Synchronisation › Enrôler)
+curl -fsSL …/install.sh | sudo bash -s -- edge --central https://api.kalanje.com --code KJ-XXXX-XXXX-XXXX-XXXX
+
+# Ensuite
+sudo kalanjectl status | update | backup | restore | doctor | smoke | logs
+```
+
+<img src="docs/captures/26-enrolement-instance-locale.png" alt="Enrôlement d'une instance locale : commande prête à copier" width="100%">
+
+
 | Cible | Commande | Guide |
 |---|---|---|
-| Serveur central (VPS) | `docker compose up -d --build` | [Déploiement, partie A](docs/DEPLOIEMENT.md#a-serveur-central-vps) |
-| Instance locale (établissement) | `ops/install-edge.sh` | [Déploiement, partie B](docs/DEPLOIEMENT.md#b-instance-locale-établissement) |
+| Serveur central (VPS) | `install.sh central …` | [Déploiement, partie A](docs/DEPLOIEMENT.md#a-serveur-central-vps) |
+| Instance locale (établissement) | `install.sh edge --code KJ-…` | [Déploiement, partie B](docs/DEPLOIEMENT.md#b-instance-locale-établissement) |
+| Mise à jour, sauvegarde, diagnostic | `kalanjectl update · backup · doctor` | [Déploiement, partie C](docs/DEPLOIEMENT.md#c-exploitation-au-quotidien--kalanjectl) |
+| Publication d’une version | `git tag v1.2.0 && git push --tags` | [Déploiement, partie F](docs/DEPLOIEMENT.md#f-publication-dune-version) |
 | Application mobile | `npx eas-cli build -p android` | [Déploiement, partie C](docs/DEPLOIEMENT.md#c-application-mobile) |
-| Premier super-administrateur | `docker compose exec api node dist/cli/create-super-admin.js <email>` | |
+| Super-administrateur supplémentaire | `kalanjectl create-admin <email>` | |
 
 ## 📚 Documentation
 

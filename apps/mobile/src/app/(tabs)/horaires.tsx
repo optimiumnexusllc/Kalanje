@@ -6,8 +6,10 @@ import { useChildren } from '../../lib/children';
 import { DAYS } from '../../lib/format';
 import type { Slot } from '../../lib/types';
 import { C, Card, Empty, Loader, Screen, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 export default function Horaires() {
+  useBrand();
   const { current } = useChildren();
   const dow = new Date().getDay();
   const [day, setDay] = useState(dow >= 1 && dow <= 6 ? dow : 1);

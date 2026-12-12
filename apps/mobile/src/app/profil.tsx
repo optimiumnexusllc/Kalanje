@@ -6,10 +6,11 @@ import { useAuth } from '../lib/auth';
 import { useChildren } from '../lib/children';
 import { REL_LABEL } from '../lib/format';
 import { Avatar, Button, C, Card, Screen, Section, T } from '../components/ui';
-import { BRAND } from '../lib/brand';
 import { PasswordForm } from './change-password';
+import { BRAND, useBrand } from '../lib/brand';
 
 export default function Profil() {
+  useBrand();
   const { user, logout } = useAuth();
   const { children } = useChildren();
   const [prefs, setPrefs] = useState(user?.notifyPrefs ?? { push: true, sms: true, email: true });

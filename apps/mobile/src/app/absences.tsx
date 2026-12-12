@@ -7,10 +7,12 @@ import { useChildren } from '../lib/children';
 import { fmtDate } from '../lib/format';
 import type { AttendanceItem } from '../lib/types';
 import { Badge, Button, C, Card, Empty, ErrorText, Loader, s, Screen, T } from '../components/ui';
+import { useBrand } from '../lib/brand';
 
 type Data = { items: AttendanceItem[]; summary: { absences: number; lates: number; toJustify: number } };
 
 export default function Absences() {
+  useBrand();
   const { current } = useChildren();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['attendance', current?.id], queryFn: () => cachedGet<Data>(`/parent/children/${current!.id}/attendance`), enabled: !!current });

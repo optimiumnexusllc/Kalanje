@@ -28,6 +28,9 @@ export const config = {
     url: process.env.SMS_HTTP_URL ?? '',
     token: process.env.SMS_HTTP_TOKEN ?? '',
     sender: process.env.SMS_SENDER ?? 'Kalanje',
+    /** API d'enregistrement des noms d'expéditeur du fournisseur (vide = validation manuelle par le super-administrateur). */
+    senderApiUrl: process.env.SMS_SENDER_API_URL ?? '',
+    senderApiToken: process.env.SMS_SENDER_API_TOKEN ?? process.env.SMS_HTTP_TOKEN ?? '',
   },
   smtp: {
     host: process.env.SMTP_HOST ?? '',
@@ -45,6 +48,8 @@ export const config = {
   centralUrl: (process.env.CENTRAL_URL ?? '').replace(/\/$/, ''),
   /** Adresse publique de ce serveur (ex. https://api.kalanje.com), communiquée aux instances locales enrôlées. */
   publicUrl: (process.env.PUBLIC_URL ?? '').replace(/\/$/, ''),
+  /** Script d'installation tout-en-un (commande d'enrôlement des instances locales). */
+  installScriptUrl: process.env.INSTALL_SCRIPT_URL ?? 'https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh',
   syncToken: process.env.SYNC_TOKEN ?? '',
   syncIntervalSec: num(process.env.SYNC_INTERVAL_SEC, 30),
   /** Le serveur central envoie les push/SMS/e-mails ; une instance locale peut le faire si elle dispose d'Internet ou d'un modem SMS. */

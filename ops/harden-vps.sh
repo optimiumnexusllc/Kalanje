@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Durcissement d'un VPS Ubuntu 22.04/24.04 avant installation de Kalanje.
+# Durcissement d'un serveur Ubuntu 22.04/24.04 ou Debian 12 (appelé par install.sh --harden, ou seul).
 # À exécuter en root, APRÈS avoir copié votre clé SSH publique dans ~/.ssh/authorized_keys d'un utilisateur sudo.
 set -euo pipefail
 ADMIN_USER="${1:?Usage : harden-vps.sh <utilisateur_admin> [port_ssh]}"
@@ -34,6 +34,8 @@ ufw allow "$SSH_PORT"/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 443/udp
+# Ports supplémentaires (instance locale : console sur 8443)
+for p in ${EXTRA_PORTS:-}; do ufw allow "$p"/tcp; done
 ufw --force enable
 
 # Anti-force brute SSH
@@ -62,8 +64,8 @@ sysctl --system
 # Docker (dépôt officiel)
 if ! command -v docker >/dev/null; then
   install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+  curl -fsSL "https://download.docker.com/linux/$(. /etc/os-release && echo "$ID")/gpg" | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/$(. /etc/os-release && echo "$ID") $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
   apt-get update && apt-get -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin
 fi
 cat > /etc/docker/daemon.json <<CONF

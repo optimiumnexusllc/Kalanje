@@ -5,8 +5,10 @@ import { cachedGet } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
 import type { Conversation } from '../../lib/types';
 import { Button, C, Card, Empty, Loader, Screen, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 export default function Messages() {
+  useBrand();
   const q = useQuery({ queryKey: ['conversations'], queryFn: () => cachedGet<Conversation[]>('/conversations'), refetchInterval: 30_000 });
   return (
     <Screen switcher={false} onRefresh={() => q.refetch()} refreshing={q.isRefetching}>

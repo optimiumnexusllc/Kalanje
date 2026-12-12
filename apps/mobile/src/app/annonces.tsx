@@ -5,8 +5,10 @@ import { api, cachedGet } from '../lib/api';
 import { fmtDate } from '../lib/format';
 import type { Announcement } from '../lib/types';
 import { Badge, C, Card, Empty, Loader, Screen, T } from '../components/ui';
+import { useBrand } from '../lib/brand';
 
 export default function Annonces() {
+  useBrand();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['announcements'], queryFn: () => cachedGet<Announcement[]>('/announcements') });
   useEffect(() => {

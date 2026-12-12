@@ -1,7 +1,7 @@
 # ════════════════════════════════════════════════════════════════════
 # Kalanje — SERVEUR CENTRAL (VPS)
-#   cp .env.example .env   →  renseigner les secrets
-#   docker compose up -d --build
+#   Installation et mises à jour automatisées : install.sh puis kalanjectl
+#   (manuel : cp .env.example .env, renseigner les secrets, docker compose up -d)
 # ════════════════════════════════════════════════════════════════════
 x-hardening: &hardening
   restart: unless-stopped
@@ -30,6 +30,7 @@ services:
 
   api:
     <<: *hardening
+    image: ${KALANJE_REGISTRY:-ghcr.io/optimiumnexusllc}/kalanje-api:${KALANJE_VERSION:-latest}
     build: ./apps/backend
     read_only: true
     tmpfs: ["/tmp"]
@@ -51,6 +52,10 @@ services:
       SMS_HTTP_URL: ${SMS_HTTP_URL:-}
       SMS_HTTP_TOKEN: ${SMS_HTTP_TOKEN:-}
       SMS_SENDER: ${SMS_SENDER:-Kalanje}
+      SMS_SENDER_API_URL: ${SMS_SENDER_API_URL:-}
+      SMS_SENDER_API_TOKEN: ${SMS_SENDER_API_TOKEN:-}
+      MAIL_FROM: ${MAIL_FROM:-Kalanje <no-reply@${DOMAIN}>}
+      INSTALL_SCRIPT_URL: ${INSTALL_SCRIPT_URL:-https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -61,6 +66,7 @@ services:
 
   web:
     <<: *hardening
+    image: ${KALANJE_REGISTRY:-ghcr.io/optimiumnexusllc}/kalanje-web:${KALANJE_VERSION:-latest}
     build: ./apps/web
     read_only: true
     tmpfs: ["/tmp", "/var/cache/nginx"]
@@ -68,6 +74,7 @@ services:
 
   admin:
     <<: *hardening
+    image: ${KALANJE_REGISTRY:-ghcr.io/optimiumnexusllc}/kalanje-admin:${KALANJE_VERSION:-latest}
     build: ./apps/admin
     read_only: true
     tmpfs: ["/tmp", "/var/cache/nginx"]
@@ -82,6 +89,9 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?définir DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL:?définir ACME_EMAIL}
+      # Production : Let's Encrypt (email). Préproduction / test : KALANJE_TLS=local_certs et KALANJE_TLS_ARG vide
+      KALANJE_TLS: ${KALANJE_TLS:-email}
+      KALANJE_TLS_ARG: ${KALANJE_TLS_ARG-${ACME_EMAIL}}
     volumes:
       - ./infra/caddy/Caddyfile.central:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

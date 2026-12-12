@@ -8,6 +8,7 @@ import { useChildren } from '../../lib/children';
 import { CHILD_COLORS, fmtDate, fmtMoney, fmtNum, gradeColor } from '../../lib/format';
 import type { ChildSummary, Dashboard } from '../../lib/types';
 import { Avatar, Badge, C, Card, ErrorText, Loader, Screen, Section, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 function Stat({ value, label, color }: { value: string; label: string; color?: string }) {
   return <View style={{ flex: 1, alignItems: 'center' }}><T size={22} bold style={{ color: color ?? C.text }}>{value}</T><T muted size={11}>{label}</T></View>;
@@ -70,6 +71,7 @@ function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
 }
 
 export default function Home() {
+  useBrand();
   const { user } = useAuth();
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => cachedGet<Dashboard>('/parent/dashboard'), enabled: !!user });
   return (

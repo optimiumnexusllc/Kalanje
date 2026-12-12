@@ -36,6 +36,20 @@
       "when": 1797200000000,
       "tag": "0004_audit_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0005_sms_senders",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797300100000,
+      "tag": "0006_edge_enrollment",
+      "breakpoints": true
     }
   ]
 }

@@ -6,8 +6,10 @@ import { api } from '../../lib/api';
 import { useChildren } from '../../lib/children';
 import type { Contact } from '../../lib/types';
 import { Button, C, ErrorText, s, Section, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 export default function NewMessage() {
+  useBrand();
   const { children, current } = useChildren();
   const qc = useQueryClient();
   const [studentId, setStudentId] = useState(current?.id ?? '');

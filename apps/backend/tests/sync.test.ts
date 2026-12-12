@@ -178,3 +178,25 @@ describe('Synchronisation instance locale ↔ serveur central', () => {
     expect(v.broken_seq).toBeNull();
   });
 });
+
+describe('Enrôlement automatique d’une instance locale', () => {
+  it('code à usage unique, échangé contre la configuration ; l’ancien jeton est invalidé', async () => {
+    const dir = (await request(app).post('/api/auth/login').send({ identifier: 'direction@lycee-excellence.ml', password: 'Direction@2026' })).body.accessToken;
+    const created = await request(app).post('/api/sync-admin/nodes').set({ Authorization: `Bearer ${dir}` }).send({ name: 'Mini-PC salle des professeurs' }).expect(201);
+    expect(created.body.enrollmentCode).toMatch(/^KJ(-[A-Z0-9]{4}){4}$/);
+    expect(created.body.installCommand).toContain(`--code ${created.body.enrollmentCode}`);
+    const oldToken = created.body.token;
+    expect((await request(app).get('/api/sync/pull?after=0').set({ Authorization: `Bearer ${oldToken}` })).status).toBe(200);
+    expect((await request(app).post('/api/sync/enroll').send({ code: 'KJ-AAAA-BBBB-CCCC-DDDD' })).status).toBe(401);
+    const e = await request(app).post('/api/sync/enroll').send({ code: created.body.enrollmentCode.toLowerCase() }).expect(200);
+    expect(e.body).toMatchObject({ nodeId: created.body.id, school: { slug: 'lycee-excellence' } });
+    expect(e.body.syncToken).toMatch(/^snk_/);
+    expect((await request(app).get('/api/sync/pull?after=0').set({ Authorization: `Bearer ${e.body.syncToken}` })).status).toBe(200);
+    expect((await request(app).get('/api/sync/pull?after=0').set({ Authorization: `Bearer ${oldToken}` })).status).toBe(401);
+    // Usage unique
+    expect((await request(app).post('/api/sync/enroll').send({ code: created.body.enrollmentCode })).status).toBe(401);
+    // Nouveau code pour une réinstallation
+    const again = await request(app).post(`/api/sync-admin/nodes/${created.body.id}/enrollment-code`).set({ Authorization: `Bearer ${dir}` }).expect(200);
+    expect((await request(app).post('/api/sync/enroll').send({ code: again.body.enrollmentCode })).status).toBe(200);
+  });
+});

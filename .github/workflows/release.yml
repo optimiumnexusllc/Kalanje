@@ -1,0 +1,94 @@
+name: Publication
+
+# Étiquette vX.Y.Z : images multi-architectures (x86 et ARM pour les mini-PC) + release GitHub avec l'installateur.
+# Branche main : images « main » (x86), utilisées par « install.sh --ref main ».
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Image ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: kalanje-api, context: apps/backend }
+          - { image: kalanje-web, context: apps/web }
+          - { image: kalanje-admin, context: apps/admin }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+        if: startsWith(github.ref, 'refs/tags/')
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/') }}
+            type=ref,event=branch
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+            org.opencontainers.image.description=Kalanjɛ — plateforme scolaire hybride et multi-établissements
+            org.opencontainers.image.vendor=Optimium Nexus LLC
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          platforms: ${{ startsWith(github.ref, 'refs/tags/') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          provenance: true
+          sbom: true
+
+  release:
+    name: Release GitHub
+    needs: images
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Fichiers de la release et sommes de contrôle
+        run: |
+          mkdir dist && cp install.sh ops/kalanjectl dist/
+          (cd dist && sha256sum install.sh kalanjectl > SHA256SUMS)
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<NOTES
+          ## Installation
+
+          Serveur central :
+          \`\`\`bash
+          curl -fsSL https://github.com/${{ github.repository }}/releases/download/${TAG}/install.sh | sudo bash -s -- central --ref ${TAG} --domain <domaine> --email <email> --admin <email>
+          \`\`\`
+          Mise à jour d'une installation existante : \`sudo kalanjectl update --ref ${TAG}\`
+
+          Images : \`ghcr.io/${{ github.repository_owner }}/kalanje-{api,web,admin}:${TAG#v}\` (amd64, arm64)
+          NOTES
+          gh release create "$TAG" dist/* --title "Kalanjɛ $TAG" --notes-file notes.md --generate-notes --verify-tag

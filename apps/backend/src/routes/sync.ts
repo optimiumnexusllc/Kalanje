@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router, raw, type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import fs from 'node:fs';
@@ -224,13 +225,55 @@ syncAdminRouter.get('/nodes', async (req, res) => {
 });
 
 /** Enrôle une instance locale : le jeton n'est affiché qu'une seule fois. */
+const centralUrl = (req: Request) => config.publicUrl || `${req.protocol}://${req.get('host')}`;
+/** Code lisible au téléphone ou recopiable : KJ-XXXX-XXXX-XXXX-XXXX (≈ 80 bits, sans caractères ambigus). */
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newEnrollCode = () => `KJ-${Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => ALPHA[crypto.randomInt(ALPHA.length)]).join('')).join('-')}`;
+const ENROLL_TTL_H = 24;
+const installCommand = (req: Request, code: string) => `curl -fsSL ${config.installScriptUrl} | sudo bash -s -- edge --central ${centralUrl(req)} --code ${code}`;
+
 syncAdminRouter.post('/nodes', async (req, res) => {
   if (config.nodeRole !== 'central') throw badRequest('L’enrôlement se fait sur le serveur central');
   const { name } = parse(z.object({ name: z.string().min(2).max(80) }), req.body);
   const token = `snk_${randomToken(40)}`;
-  const [n] = await db.insert(syncNodes).values({ schoolId: schoolScope(req), name, tokenHash: sha256(token), createdBy: me(req).id }).returning();
+  const code = newEnrollCode();
+  const [n] = await db.insert(syncNodes).values({ schoolId: schoolScope(req), name, tokenHash: sha256(token), createdBy: me(req).id,
+    enrollCodeHash: sha256(code), enrollExpiresAt: new Date(Date.now() + ENROLL_TTL_H * 3600_000) }).returning();
   await audit(req, { action: 'SYNC_NODE_CREATE', entity: 'sync_node', entityId: n.id, after: { name } });
-  res.status(201).json({ id: n.id, name: n.name, token, env: `NODE_ROLE=edge\nNODE_ID=${n.id}\nSYNC_TOKEN=${token}\nCENTRAL_URL=${config.publicUrl || `${req.protocol}://${req.get('host')}`}` });
+  res.status(201).json({
+    id: n.id, name: n.name, token, enrollmentCode: code, enrollmentExpiresAt: n.enrollExpiresAt, installCommand: installCommand(req, code),
+    env: `NODE_ROLE=edge\nNODE_ID=${n.id}\nSYNC_TOKEN=${token}\nCENTRAL_URL=${centralUrl(req)}`,
+  });
+});
+
+/** Nouveau code d'enrôlement (réinstallation ou remplacement du mini-PC). L'ancien jeton reste valide jusqu'à l'enrôlement. */
+syncAdminRouter.post('/nodes/:id/enrollment-code', async (req, res) => {
+  const code = newEnrollCode();
+  const [n] = await db.update(syncNodes).set({ enrollCodeHash: sha256(code), enrollExpiresAt: new Date(Date.now() + ENROLL_TTL_H * 3600_000) })
+    .where(and(eq(syncNodes.id, parse(zId, req.params.id)), eq(syncNodes.schoolId, schoolScope(req)), isNull(syncNodes.revokedAt))).returning();
+  if (!n) throw notFound();
+  await audit(req, { action: 'SYNC_NODE_ENROLL_CODE', entity: 'sync_node', entityId: n.id });
+  res.json({ enrollmentCode: code, enrollmentExpiresAt: n.enrollExpiresAt, installCommand: installCommand(req, code) });
+});
+
+// ═══ Enrôlement automatique d'une instance locale (appelé par install.sh) ═══
+export const syncEnrollRouter = Router();
+syncEnrollRouter.use(rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 1000 : 10, standardHeaders: true, legacyHeaders: false }));
+/**
+ * Échange un code à usage unique contre la configuration de l'instance : identifiant, NOUVEAU jeton de synchronisation
+ * (l'ancien est invalidé) et clé de chiffrement commune (secrets MFA synchronisés). Transmis uniquement en HTTPS.
+ */
+syncEnrollRouter.post('/', async (req, res) => {
+  if (config.nodeRole !== 'central') throw forbidden('Ce serveur n’est pas un serveur central');
+  const { code } = parse(z.object({ code: z.string().trim().toUpperCase().regex(/^KJ(-[A-Z0-9]{4}){4}$/, 'Code d’enrôlement invalide') }), req.body);
+  const [n] = await adminDb.select().from(syncNodes).where(and(eq(syncNodes.enrollCodeHash, sha256(code)), isNull(syncNodes.revokedAt)));
+  if (!n || !n.enrollExpiresAt || n.enrollExpiresAt < new Date()) throw unauthorized('Code d’enrôlement inconnu ou expiré : générez-en un nouveau dans la console (Synchronisation)');
+  const token = `snk_${randomToken(40)}`;
+  await adminDb.update(syncNodes).set({ tokenHash: sha256(token), enrollCodeHash: null, enrollExpiresAt: null, enrolledAt: new Date(), lastIp: req.ip ?? null }).where(eq(syncNodes.id, n.id));
+  const [school] = await adminDb.select({ name: schema.schools.name, slug: schema.schools.slug }).from(schema.schools).where(eq(schema.schools.id, n.schoolId));
+  // Hors contexte de requête authentifiée : écriture directe dans le journal d'audit chaîné
+  await adminDb.insert(schema.auditLogs).values({ schoolId: n.schoolId, userId: null, action: 'SYNC_NODE_ENROLLED', entity: 'sync_node', entityId: n.id, after: { ip: req.ip ?? null } as never, ip: req.ip ?? null });
+  res.json({ nodeId: n.id, syncToken: token, encryptionKey: config.encryptionKey, centralUrl: centralUrl(req), school });
 });
 
 syncAdminRouter.delete('/nodes/:id', async (req, res) => {

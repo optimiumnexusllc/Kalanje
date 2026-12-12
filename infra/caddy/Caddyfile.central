@@ -1,9 +1,10 @@
 # Serveur central (VPS) — HTTPS automatique (Let's Encrypt), en-têtes de sécurité, reverse proxy.
 {
-	email {$ACME_EMAIL}
-	# Certificats des sous-domaines d'établissements émis à la demande, uniquement pour les établissements existants
+	# Production : « email <adresse> » (Let's Encrypt). Préproduction et tests : KALANJE_TLS=local_certs (autorité interne).
+	{$KALANJE_TLS:email} {$KALANJE_TLS_ARG}
+	# Certificats émis à la demande (établissements, domaines personnalisés), uniquement si l'API l'autorise
 	on_demand_tls {
-		ask http://api:4000/api/public/tls-allowed
+		ask http://{$API_UPSTREAM:api:4000}/api/public/tls-allowed
 	}
 	servers {
 		protocols h1 h2
@@ -34,17 +35,17 @@
 # API (instances locales, application mobile)
 api.{$DOMAIN} {
 	import securite
-	reverse_proxy api:4000
+	reverse_proxy {$API_UPSTREAM:api:4000}
 }
 
 # Console d'administration
 admin.{$DOMAIN} {
 	import securite
 	handle /api/* {
-		reverse_proxy api:4000
+		reverse_proxy {$API_UPSTREAM:api:4000}
 	}
 	handle {
-		reverse_proxy admin:8080
+		reverse_proxy {$ADMIN_UPSTREAM:admin:8080}
 	}
 }
 
@@ -52,38 +53,28 @@ admin.{$DOMAIN} {
 {$DOMAIN}, parents.{$DOMAIN} {
 	import securite
 	handle /api/* {
-		reverse_proxy api:4000
+		reverse_proxy {$API_UPSTREAM:api:4000}
 	}
 	handle {
-		reverse_proxy web:8080
+		reverse_proxy {$WEB_UPSTREAM:web:8080}
 	}
 }
 
-# Environnement de chaque établissement : lycee-excellence.kalanje.com, medersa-nour.kalanje.com…
-*.{$DOMAIN} {
-	import securite
-	tls {
-		on_demand
-	}
-	handle /api/* {
-		reverse_proxy api:4000
-	}
-	handle {
-		reverse_proxy web:8080
-	}
-}
-
-# Domaines personnalisés des établissements (marque blanche) : parents.mon-ecole.ml…
-# Certificat émis à la demande UNIQUEMENT si le domaine a été vérifié par DNS (TXT _kalanje.<domaine>).
+# Environnement de chaque établissement et domaines personnalisés (marque blanche) :
+#   lycee-excellence.kalanje.com, medersa-nour.kalanje.com… et parents.mon-ecole.ml…
+# Certificat émis à la demande UNIQUEMENT si l'API l'autorise (/api/public/tls-allowed) :
+# établissement existant, ou domaine dont la propriété a été vérifiée par DNS (TXT _kalanje.<domaine>).
+# NB : pas de bloc « *.{$DOMAIN} » : depuis Caddy 2.10, un site générique empêche l'émission des
+# certificats de admin., api. et parents. (validé par ops/test-caddy.sh).
 https:// {
 	import securite
 	tls {
 		on_demand
 	}
 	handle /api/* {
-		reverse_proxy api:4000
+		reverse_proxy {$API_UPSTREAM:api:4000}
 	}
 	handle {
-		reverse_proxy web:8080
+		reverse_proxy {$WEB_UPSTREAM:web:8080}
 	}
 }

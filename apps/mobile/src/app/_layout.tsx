@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -8,20 +8,17 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { ChildrenProvider, useChildren } from '../lib/children';
 import { registerForPush } from '../lib/push';
 import { C, Loader } from '../components/ui';
-import { loadTheme, refreshTheme } from '../lib/brand';
+import { BrandProvider, useBrand, useBrandReady } from '../lib/brand';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1 } } });
 const LINKS: Record<string, string> = { GRADE: '/notes', HOMEWORK: '/devoirs', RESOURCE: '/devoirs', ATTENDANCE: '/absences', ANNOUNCEMENT: '/annonces', MESSAGE: '/messages', PAYMENT: '/frais' };
 
 function Gate() {
   const { user, ready } = useAuth();
-  const { select, children } = useChildren();
+  const { select } = useChildren();
   const segments = useSegments();
-  const [themed, setThemed] = useState(false);
-  useEffect(() => { loadTheme().finally(() => setThemed(true)); }, []);
-  // Marque : actualisée en arrière-plan dès que l'on connaît les établissements des enfants
-  const schoolKey = children.map((c) => c.school.id).sort().join(',');
-  useEffect(() => { if (themed) refreshTheme(schoolKey ? schoolKey.split(',') : []); }, [themed, schoolKey]);
+  useBrand(); // en-têtes et barre d'état suivent la marque en direct
+  const themed = useBrandReady();
   useEffect(() => {
     if (!ready) return;
     const onAuth = segments[0] === 'login';
@@ -67,7 +64,9 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <ChildrenProvider>
-          <Gate />
+          <BrandProvider>
+            <Gate />
+          </BrandProvider>
         </ChildrenProvider>
       </AuthProvider>
     </QueryClientProvider>

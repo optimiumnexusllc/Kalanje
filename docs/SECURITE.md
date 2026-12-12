@@ -59,14 +59,17 @@ s'emparer de ce compte (et accéder aux enfants inscrits ailleurs) :
 
 ## 5. Transport et en-têtes
 
-- HTTPS obligatoire. Caddy fournit les certificats Let's Encrypt ; les sous-domaines d'établissements reçoivent les leurs à la demande, et uniquement s'ils existent. HSTS avec preload.
+- HTTPS obligatoire. Caddy fournit les certificats Let's Encrypt ; les sous-domaines d'établissements et les domaines personnalisés vérifiés reçoivent les leurs à la demande, et uniquement s'ils existent. HSTS avec preload.
+- Le contrôle d'autorisation des certificats a sa propre limite de débit : une rafale de noms inventés ne peut pas bloquer l'émission des certificats légitimes.
 - Instance locale : HTTPS par autorité de certification interne.
 - En-têtes : CSP stricte (`default-src 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cache-Control: no-store` sur l'API.
 - CORS en liste blanche explicite (le joker `*` est refusé en production).
 
 ## 6. Synchronisation
 
-- Chaque instance locale possède un jeton unique de 320 bits, affiché une seule fois et stocké haché. Il est révocable immédiatement en cas de vol du matériel.
+- Chaque instance locale possède un jeton unique de 320 bits, stocké haché, révocable immédiatement en cas de vol du matériel.
+- **Enrôlement par code à usage unique** (≈ 80 bits, 24 h, haché en base, 10 tentatives par 15 min et par adresse) : l'installateur l'échange en HTTPS
+  contre sa configuration ; un **nouveau** jeton est alors généré et l'ancien invalidé. La clé de chiffrement commune n'est jamais copiée à la main.
 - Périmètre vérifié côté central pour **chaque** changement reçu (les déclencheurs et clés étrangères étant suspendus pendant l'application, ces contrôles sont la barrière) :
   - la clé annoncée est bien celle de la ligne écrite ;
   - la ligne existante, si elle existe, appartient à l'établissement de l'instance ;
@@ -85,9 +88,11 @@ s'emparer de ce compte (et accéder aux enfants inscrits ailleurs) :
 - CSS personnalisé assaini côté serveur (`@import`, `url()`, expressions, `javascript:` retirés), désactivé par défaut pour les établissements.
 - Domaines personnalisés : certificat émis uniquement après preuve de propriété (enregistrement TXT) ; les sous-domaines de la plateforme sont refusés.
 - Les droits fixés par la plateforme sont appliqués par le serveur ; la signature et le cachet ne figurent jamais dans le thème public.
-- Voir [Marque blanche](MARQUE_BLANCHE.md#5-sécurité).
+- Voir [Marque blanche](MARQUE_BLANCHE.md#6-sécurité).
 
 ## 8. Infrastructure
+
+- Installation et mises à jour automatisées (`install.sh`, `kalanjectl`) : secrets générés sur le serveur, jamais affichés ni régénérés, fichier `.env` en 600 ; identifiants initiaux lisibles par root uniquement ; sauvegarde avant chaque mise à jour et retour arrière automatique.
 
 - Conteneurs non-root, système de fichiers en lecture seule, `no-new-privileges`, toutes les capacités Linux retirées.
 - Base de données sur un réseau Docker **interne** (jamais exposée).

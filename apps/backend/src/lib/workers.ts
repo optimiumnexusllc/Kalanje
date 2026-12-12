@@ -5,6 +5,7 @@ import { adminPool } from '../db/index.js';
 import { applyChanges, collectLocal, getState, setState, type Change } from './sync.js';
 import { sendEmail, sendPush, sendSms } from './notify.js';
 import { smsBranding } from './branding.js';
+import { syncSenderRequests } from './smsSenders.js';
 import type { NotifyPrefs } from '../db/schema.js';
 
 const log = (level: string, msg: string, extra: Record<string, unknown> = {}) =>
@@ -123,6 +124,12 @@ export function startWorkers() {
   if (!config.workersEnabled) return;
   if (config.dispatchNotifications) {
     setInterval(() => dispatchNotifications().catch((e) => log('error', 'dispatcher', { error: String(e) })), 15_000).unref();
+  }
+  if (config.nodeRole === 'central') {
+    // Noms d'expéditeur SMS : soumission au fournisseur et relevé des décisions
+    const senders = () => syncSenderRequests().then((r) => (r.submitted || r.decided) && log('info', 'expéditeurs SMS', r)).catch((e) => log('warn', 'expéditeurs SMS', { error: String(e) }));
+    setTimeout(senders, 20_000).unref();
+    setInterval(senders, 15 * 60_000).unref();
   }
   if (config.nodeRole === 'edge') {
     const tick = () => syncCycle().catch((e) => log('warn', 'synchronisation impossible (hors connexion ?)', { error: String((e as Error).message) }));

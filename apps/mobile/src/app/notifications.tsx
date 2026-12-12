@@ -6,11 +6,13 @@ import { useChildren } from '../lib/children';
 import { fmtDateTime } from '../lib/format';
 import type { Notification } from '../lib/types';
 import { C, Card, Empty, Loader, Screen, T } from '../components/ui';
+import { useBrand } from '../lib/brand';
 
 const ICON: Record<string, string> = { GRADE: '📝', HOMEWORK: '📚', RESOURCE: '📄', ATTENDANCE: '⏰', ANNOUNCEMENT: '📢', MESSAGE: '💬', PAYMENT: '💳' };
 const LINK: Record<string, string> = { GRADE: '/notes', HOMEWORK: '/devoirs', RESOURCE: '/devoirs', ATTENDANCE: '/absences', ANNOUNCEMENT: '/annonces', MESSAGE: '/messages', PAYMENT: '/frais' };
 
 export default function Notifications() {
+  useBrand();
   const qc = useQueryClient();
   const { children, select } = useChildren();
   const q = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number; items: Notification[] }>('/notifications') });

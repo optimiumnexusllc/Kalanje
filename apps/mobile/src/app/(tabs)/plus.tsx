@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { C, Card, Screen, T } from '../../components/ui';
+import { useBrand } from '../../lib/brand';
 
 const ITEMS = [
   { href: '/absences', icon: 'time-outline', label: 'Absences et retards', hint: 'Consulter et justifier' },
@@ -16,6 +17,7 @@ const ITEMS = [
 ] as const;
 
 export default function Plus() {
+  useBrand();
   const { user, logout } = useAuth();
   const conv = useQuery({ queryKey: ['conversations'], queryFn: () => api.get<{ unread: number }[]>('/conversations') });
   const unread = conv.data?.reduce((s, c) => s + c.unread, 0) ?? 0;

@@ -5,9 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useChildren } from '../../lib/children';
 import { C } from '../../components/ui';
-import { BRAND } from '../../lib/brand';
+import { BRAND, useBrand } from '../../lib/brand';
 
 function HeaderActions() {
+  useBrand();
   const n = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number }>('/notifications'), refetchInterval: 60_000 });
   return (
     <View style={{ flexDirection: 'row', gap: 16, marginRight: 14 }}>
@@ -21,6 +22,7 @@ function HeaderActions() {
 }
 
 export default function TabsLayout() {
+  useBrand();
   const mod = useChildren().current?.school.modules ?? {};
   const off = (m: string) => (mod[m] === false ? { href: null } : {});
   const conv = useQuery({ queryKey: ['conversations'], queryFn: () => api.get<{ unread: number }[]>('/conversations'), refetchInterval: 60_000 });

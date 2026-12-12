@@ -6,10 +6,12 @@ import { useChildren } from '../lib/children';
 import { fmtDate, fmtMoney, METHOD_LABEL } from '../lib/format';
 import type { Fees } from '../lib/types';
 import { Badge, C, Card, Empty, Loader, Screen, Section, T } from '../components/ui';
+import { useBrand } from '../lib/brand';
 
 const STATUS = { PAYE: ['Payé', 'green'], EN_RETARD: ['En retard', 'red'], PARTIEL: ['Partiel', 'amber'], A_VENIR: ['À venir', 'gray'] } as const;
 
 export default function Frais() {
+  useBrand();
   const { current } = useChildren();
   const q = useQuery({ queryKey: ['fees', current?.id], queryFn: () => cachedGet<Fees>(`/parent/children/${current!.id}/fees`), enabled: !!current });
   const d = q.data;

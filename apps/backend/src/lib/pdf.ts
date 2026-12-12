@@ -205,3 +205,43 @@ export function timetablePdf(doc: Doc, p: {
     if (y > doc.page.height - 80) { doc.addPage(); y = 40; }
   }
 }
+
+/** Lettre de demande d'enregistrement d'un nom d'expéditeur SMS, à signer et transmettre au fournisseur SMS. */
+export function senderLetterPdf(doc: Doc, p: {
+  sender: string; organisation: string; address: string | null; city: string | null; phone: string | null; email: string | null;
+  signatoryName: string; signatoryTitle: string; productName: string;
+}) {
+  const ink = '#0f172a';
+  doc.font('Helvetica-Bold').fontSize(12).fillColor(ink).text(p.organisation, 50, 50);
+  doc.font('Helvetica').fontSize(9.5).fillColor(GREY).text([p.address, p.city].filter(Boolean).join(' — ') || '—').text([p.phone, p.email].filter(Boolean).join(' · ') || '');
+  doc.fillColor(ink).fontSize(10).text(`${p.city ?? 'Bamako'}, le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 300, 120, { width: 245, align: 'right' });
+  doc.text('À l’attention du service d’enregistrement\ndes noms d’expéditeur SMS (Sender ID)', 300, 145, { width: 245, align: 'right' });
+  doc.font('Helvetica-Bold').fontSize(11).text(`Objet : demande d’enregistrement du nom d’expéditeur « ${p.sender} »`, 50, 215, { width: 495 });
+  doc.font('Helvetica').fontSize(10.5).moveDown(1.2).text('Madame, Monsieur,', { width: 495 }).moveDown(0.6)
+    .text(`Nous sollicitons l’enregistrement, auprès des opérateurs de téléphonie mobile du Mali, du nom d’expéditeur alphanumérique « ${p.sender} » pour les messages adressés par ${p.organisation} aux parents de ses élèves, au moyen de la plateforme scolaire ${p.productName}.`, { width: 495, align: 'justify' })
+    .moveDown(0.6)
+    .text('Ces messages sont exclusivement informatifs et liés à la scolarité : notes publiées, absences et retards, rappels et reçus de paiement des frais, annonces de l’établissement. Ils sont envoyés uniquement aux parents et tuteurs inscrits par l’établissement, qui peuvent choisir de ne plus les recevoir depuis leur espace. Aucun message publicitaire ne sera émis sous ce nom.', { width: 495, align: 'justify' })
+    .moveDown(1);
+  const rows: [string, string][] = [
+    ['Nom d’expéditeur demandé', p.sender],
+    ['Titulaire', p.organisation],
+    ['Adresse', [p.address, p.city].filter(Boolean).join(', ') || '—'],
+    ['Contact', [p.phone, p.email].filter(Boolean).join(' · ') || '—'],
+    ['Nature des messages', 'Informations scolaires (transactionnel)'],
+    ['Exemple', `Nouvelle note — Awa : Mathématiques 16/20. ${p.sender}`],
+  ];
+  let y = doc.y;
+  for (const [k, v] of rows) {
+    doc.rect(50, y, 495, 24).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(GREY).text(k, 58, y + 7, { width: 160 });
+    doc.font('Helvetica').fillColor(ink).text(v, 220, y + 7, { width: 318, height: 12, ellipsis: true });
+    y += 24;
+  }
+  doc.y = y + 18;
+  doc.font('Helvetica').fontSize(10.5).fillColor(ink).text('Vous trouverez ci-joint les pièces justificatives demandées (autorisation d’ouverture ou agrément de l’établissement, pièce d’identité du signataire). Nous restons à votre disposition pour tout complément.', 50, doc.y, { width: 495, align: 'justify' })
+    .moveDown(0.6).text('Veuillez agréer, Madame, Monsieur, l’expression de nos salutations distinguées.', { width: 495 });
+  const sy = doc.y + 30;
+  doc.fontSize(10).text(p.signatoryTitle || 'Le chef d’établissement', 330, sy, { width: 215, align: 'center' });
+  doc.font('Helvetica-Bold').text(p.signatoryName || '', 330, sy + 60, { width: 215, align: 'center' });
+  doc.font('Helvetica').fontSize(8).fillColor(GREY).text('Signature et cachet', 330, sy + 75, { width: 215, align: 'center' });
+}

@@ -9,7 +9,8 @@ import { config } from '../config.js';
 
 /** Informations publiques minimales (marque de l'établissement sur la page de connexion). Aucune donnée personnelle. */
 export const publicRouter = Router();
-publicRouter.use(rateLimit({ windowMs: 60_000, limit: config.isTest ? 10_000 : 60, standardHeaders: true, legacyHeaders: false }));
+// tls-allowed est exclu : appelé par Caddy depuis une seule adresse, il a sa propre limite (app.ts)
+publicRouter.use(rateLimit({ windowMs: 60_000, limit: config.isTest ? 10_000 : 60, standardHeaders: true, legacyHeaders: false, skip: (req) => req.path === '/tls-allowed' }));
 
 publicRouter.get('/schools/:slug', async (req, res) => {
   const slug = parse(z.string().regex(/^[a-z0-9-]{3,40}$/), req.params.slug);

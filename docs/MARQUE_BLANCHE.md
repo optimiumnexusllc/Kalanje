@@ -48,13 +48,25 @@ Le panneau **Lisibilité** vérifie en continu les contrastes (norme WCAG 2.1 AA
 | Application installable (PWA) | Nom, icône, couleur, via `/api/public/manifest.webmanifest` |
 | Application mobile | Couleurs, nom, logo. La marque est appliquée au démarrage depuis le cache local (même hors connexion) et actualisée en arrière-plan |
 | Bulletins, reçus, emplois du temps (PDF) | Couleur, style d’en-tête, logo, signataire, signature, cachet, filigrane, pied de page, mention de la plateforme |
-| SMS | Nom d’expéditeur et signature de l’établissement |
+| SMS | Nom d’expéditeur et signature de l’établissement (voir ci-dessous : un nom n’est utilisé qu’une fois approuvé par les opérateurs) |
 | E-mails | Nom d’expéditeur et signature (l’adresse technique reste celle de la plateforme, pour SPF et DKIM) |
 
 Le thème est servi par `GET /api/public/theme`, mis en cache (ETag) et conservé localement : les écrans ne « clignotent » pas au chargement et l’instance locale de l’école
 affiche la bonne marque sans Internet. Les polices sont embarquées, aucune ressource n’est chargée depuis un service tiers.
 
-## 4. Domaine personnalisé
+## 4. Nom d’expéditeur SMS
+
+Un nom d’expéditeur alphanumérique (« LesEtoiles ») doit être enregistré auprès des opérateurs par le fournisseur SMS avant de
+s’afficher sur les téléphones. Kalanjɛ gère ce cycle de bout en bout :
+
+| État | Ce qui se passe | SMS envoyés sous |
+|---|---|---|
+| En attente | Demande créée automatiquement à l’enregistrement de la marque ; lettre de demande pré-remplie (PDF) téléchargeable | expéditeur de la plateforme, **signé du nom de l’école** |
+| Chez le fournisseur | Transmise automatiquement si le fournisseur a une API (`SMS_SENDER_API_URL`), décision relevée toutes les 15 min | idem |
+| Approuvé | Par le fournisseur (API) ou par le super-administrateur (*Expéditeurs SMS*) | **nom de l’école**, sans redémarrage |
+| Refusé / retiré | Motif affiché à l’école, nouvelle demande possible | expéditeur de la plateforme, signé de l’école |
+
+## 5. Domaine personnalisé
 
 1. Studio › **Domaine personnalisé** › saisir l’adresse, par exemple `parents.mon-ecole.ml`.
 2. Chez le fournisseur du domaine, créer les deux enregistrements affichés :
@@ -68,7 +80,7 @@ affiche la bonne marque sans Internet. Les polices sont embarquées, aucune ress
 4. À la première visite, Caddy demande à l’API si le domaine est autorisé (`/api/public/tls-allowed`) et obtient un certificat Let’s Encrypt.
    **Un domaine non vérifié n’obtient jamais de certificat.**
 
-## 5. Sécurité
+## 6. Sécurité
 
 | Risque | Protection |
 |---|---|
@@ -81,7 +93,7 @@ affiche la bonne marque sans Internet. Les polices sont embarquées, aucune ress
 | Cloisonnement | Tables `brandings`, `brand_assets`, `branding_history`, `custom_domains` sous Row-Level Security ; chaque modification est inscrite au journal d’audit chaîné |
 | Mode hybride | La marque de l’établissement et celle de la plateforme sont synchronisées vers l’instance locale de l’école |
 
-## 6. API
+## 7. API
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
@@ -93,6 +105,8 @@ affiche la bonne marque sans Internet. Les polices sont embarquées, aucune ress
 | GET | `/api/branding/history` · POST `/api/branding/restore/:id` | Versions et restauration |
 | POST | `/api/branding/assets` (multipart : `kind`, `file`) | Dépôt d’une image |
 | GET / POST / DELETE | `/api/branding/domains` · POST `/api/branding/domains/:id/verify` | Domaines personnalisés |
+| GET | `/api/branding/sms-sender/letter.pdf` | Lettre de demande du nom d’expéditeur |
+| GET · POST | `/api/branding/sms-senders` · `/:id/decision` · `/sync` | Registre des expéditeurs (super-administrateur) |
 
 Exemple de configuration (format d’export du studio) :
 

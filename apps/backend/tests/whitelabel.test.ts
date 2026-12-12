@@ -6,7 +6,11 @@ import { createApp } from '../src/app.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { seedDatabase } from '../src/db/seed.js';
 import { adminDb, adminPool, appPool, schema } from '../src/db/index.js';
-import { contrast, palette, sanitizeCss } from '../src/lib/branding.js';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { contrast, palette, sanitizeCss, smsBranding } from '../src/lib/branding.js';
+import { syncSenderRequests } from '../src/lib/smsSenders.js';
+import { config } from '../src/config.js';
 
 const app = createApp();
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -20,7 +24,7 @@ beforeAll(async () => {
   await runMigrations();
   const r = await seedDatabase({ quiet: true });
   schoolA = r.schoolA.id;
-  await adminPool.query('DELETE FROM brandings; DELETE FROM brand_assets; DELETE FROM custom_domains');
+  await adminPool.query('DELETE FROM brandings; DELETE FROM brand_assets; DELETE FROM custom_domains; DELETE FROM sms_senders');
   sa = await login('admin@kalanje.com', 'Admin@2026');
   dirA = await login('direction@lycee-excellence.ml', 'Direction@2026');
   dirB = await login('direction@cs-etoiles.ml', 'Direction@2026');
@@ -166,5 +170,62 @@ describe('Domaines personnalisés', () => {
     const m = (await request(app).get('/api/public/manifest.webmanifest?school=lycee-excellence').expect(200)).body;
     expect(m.short_name).toBe('Kalanjɛ');
     expect(m.icons[0].src).toMatch(/^\/api\/public\/brand-assets\//);
+  });
+});
+
+describe('Noms d’expéditeur SMS', () => {
+  it('un nouveau nom est demandé automatiquement ; en attendant, les SMS partent sous le nom de la plateforme, signés de l’école', async () => {
+    const r = await request(app).put('/api/branding').set(auth(dirA)).send({ config: { communications: { smsSender: 'Excellence' } } }).expect(200);
+    expect(r.body.senderStatus).toBe('PENDING');
+    const sms = await smsBranding(schoolA);
+    expect(sms.sender).toBe('Kalanje');
+    expect(sms.senderApproved).toBe(false);
+    expect(sms.signature.length).toBeGreaterThan(0);
+    const g = (await request(app).get('/api/branding').set(auth(dirA))).body;
+    expect(g.sms).toMatchObject({ desiredSender: 'Excellence', senderStatus: 'PENDING', sender: 'Kalanje' });
+  });
+  it('seul le super-administrateur décide ; un refus exige un motif ; une fois approuvé, le nom est utilisé', async () => {
+    const list = (await request(app).get('/api/branding/sms-senders').set(auth(sa)).expect(200)).body;
+    const req0 = list.find((x: { sender: string }) => x.sender === 'Excellence');
+    expect(req0.schoolName).toBeTruthy();
+    expect((await request(app).get('/api/branding/sms-senders').set(auth(dirA))).status).toBe(403);
+    expect((await request(app).post(`/api/branding/sms-senders/${req0.id}/decision`).set(auth(dirA)).send({ status: 'APPROVED' })).status).toBe(403);
+    expect((await request(app).post(`/api/branding/sms-senders/${req0.id}/decision`).set(auth(sa)).send({ status: 'REJECTED' })).status).toBe(400);
+    await request(app).post(`/api/branding/sms-senders/${req0.id}/decision`).set(auth(sa)).send({ status: 'APPROVED', providerRef: 'OM-2026-118' }).expect(200);
+    expect((await smsBranding(schoolA)).sender).toBe('Excellence');
+    // Retrait : retour immédiat à l'expéditeur de la plateforme
+    await request(app).post(`/api/branding/sms-senders/${req0.id}/decision`).set(auth(sa)).send({ status: 'REVOKED', reason: 'Fin de contrat' }).expect(200);
+    expect((await smsBranding(schoolA)).sender).toBe('Kalanje');
+  });
+  it('lettre de demande pré-remplie pour l’opérateur', async () => {
+    const r = await request(app).get('/api/branding/sms-sender/letter.pdf').set(auth(dirA)).buffer(true)
+      .parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
+    expect(r.status).toBe(200);
+    expect((r.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+  });
+  it('soumission automatique au fournisseur SMS et relevé de sa décision', async () => {
+    const seen: string[] = [];
+    let polls = 0;
+    const server = http.createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'POST') return res.end(JSON.stringify({ reference: 'REF-42', status: 'pending' }));
+      res.end(JSON.stringify({ status: ++polls < 2 ? 'pending' : 'approved' })); // l'opérateur répond au second relevé
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/senders`;
+    config.sms.senderApiUrl = url;
+    try {
+      await request(app).put('/api/branding').set(auth(dirB)).send({ config: { communications: { smsSender: 'Etoiles2' } } }).expect(200);
+      expect(await syncSenderRequests()).toMatchObject({ submitted: 1, decided: 0 });
+      const [row] = (await adminPool.query("SELECT * FROM sms_senders WHERE sender = 'Etoiles2'")).rows;
+      expect(row).toMatchObject({ provider_ref: 'REF-42', status: 'SUBMITTED' });
+      expect(await syncSenderRequests()).toMatchObject({ decided: 1 });
+      expect((await adminPool.query("SELECT status FROM sms_senders WHERE sender = 'Etoiles2'")).rows[0].status).toBe('APPROVED');
+      expect(seen).toEqual(expect.arrayContaining(['POST /senders', 'GET /senders/REF-42']));
+    } finally {
+      config.sms.senderApiUrl = '';
+      server.close();
+    }
   });
 });
