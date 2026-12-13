@@ -103,7 +103,9 @@ if [[ "${TEST_EDGE:-}" == "1" ]]; then
     "$ROOT/infra/caddy/Caddyfile.edge" > "$WORK/Caddyfile.edge"
   EDGE_HOST=kalanje.ecole EDGE_IP=127.0.0.1 API_UPSTREAM="$API_HOSTPORT" WEB_UPSTREAM="127.0.0.1:$WEB_PORT" ADMIN_UPSTREAM="127.0.0.1:$ADMIN_PORT" \
     "$CADDY" run --adapter caddyfile --config "$WORK/Caddyfile.edge" > "$WORK/caddy-edge.log" 2>&1 & PIDS+=($!)
-  sleep 4
+  # Démarrage de l'autorité de certification locale : attendre que le portail réponde (jusqu'à 30 s)
+  for _ in $(seq 1 60); do r=$(curl --noproxy '*' -sk --max-time 1 https://127.0.0.1/ 2>/dev/null || true); [[ "$r" == "PORTAIL" ]] && break; sleep 0.5; done
+  sleep 1
   e() { curl --noproxy '*' --max-time 10 "$@" 2>/dev/null || true; }
   [[ "$(e -sk https://127.0.0.1/)" == "PORTAIL" ]] && pass "portail sur https://<IP>" || fail "portail local"
   [[ "$(e -sk https://127.0.0.1:8443/)" == "CONSOLE" ]] && pass "console sur https://<IP>:8443" || fail "console locale"
@@ -114,4 +116,8 @@ if [[ "${TEST_EDGE:-}" == "1" ]]; then
 fi
 
 echo "→ Résultat : $ok réussi(s), $ko échec(s)"
-if (( ko > 0 )); then echo "--- journal Caddy ---"; tail -30 "$WORK/caddy.log"; exit 1; fi
+if (( ko > 0 )); then
+  echo "--- journal Caddy ---"; tail -30 "$WORK/caddy.log"
+  [[ -f "$WORK/caddy-edge.log" ]] && { echo "--- journal Caddy (instance locale) ---"; tail -30 "$WORK/caddy-edge.log"; }
+  exit 1
+fi
