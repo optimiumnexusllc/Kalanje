@@ -12,8 +12,8 @@ function HeaderActions() {
   const n = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number }>('/notifications'), refetchInterval: 60_000 });
   return (
     <View style={{ flexDirection: 'row', gap: 16, marginRight: 14 }}>
-      <Pressable onPress={() => router.push('/annonces')} accessibilityLabel="Annonces"><Ionicons name="megaphone-outline" size={22} color={C.onBrand} /></Pressable>
-      <Pressable onPress={() => router.push('/notifications')} accessibilityLabel="Notifications">
+      <Pressable onPress={() => router.push('/annonces')} accessibilityRole="button" accessibilityLabel="Annonces" hitSlop={10}><Ionicons name="megaphone-outline" size={22} color={C.onBrand} /></Pressable>
+      <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button" accessibilityLabel={n.data?.unread ? `Notifications, ${n.data.unread} non lues` : 'Notifications'} hitSlop={10}>
         <Ionicons name="notifications-outline" size={22} color={C.onBrand} />
         {!!n.data?.unread && <View style={{ position: 'absolute', right: -3, top: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent }} />}
       </Pressable>
@@ -31,7 +31,7 @@ export default function TabsLayout() {
   return (
     <Tabs screenOptions={{
       headerStyle: { backgroundColor: C.brand }, headerTintColor: C.onBrand, headerTitleStyle: { fontWeight: '600' }, headerRight: () => <HeaderActions />,
-      tabBarActiveTintColor: C.brand600, tabBarInactiveTintColor: C.faint, tabBarLabelStyle: { fontSize: 11 },
+      tabBarActiveTintColor: C.brand600, tabBarInactiveTintColor: C.muted, tabBarLabelStyle: { fontSize: 11 },
     }}>
       <Tabs.Screen name="index" options={{ title: 'Accueil', headerTitle: BRAND.shortName, tabBarIcon: icon('home-outline') }} />
       <Tabs.Screen name="notes" options={{ title: 'Notes', headerTitle: 'Résultats', tabBarIcon: icon('school-outline'), ...off('grades') }} />

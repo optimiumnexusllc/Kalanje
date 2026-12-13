@@ -4,7 +4,7 @@ import { AlertTriangle, BookOpen, CalendarX, ChevronRight, Clock, CreditCard, Gr
 import { cachedGet } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useChildren } from '../lib/children';
-import { fmtDate, fmtMoney, fmtNum, gradeColor } from '../lib/format';
+import { fmtDate, fmtMoney, fmtNum, gradeColor, ink } from '../lib/format';
 import type { ChildSummary, Dashboard } from '../lib/types';
 import { ChildAvatar, CHILD_COLORS } from '../components/Layout';
 import { Spinner } from '../components/ui';
@@ -89,7 +89,7 @@ function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
               {s.upcomingHomework.slice(0, 3).map((h) => (
                 <li key={h.id} className="flex items-start gap-2 text-sm">
                   <span className="w-14 shrink-0 text-xs font-medium text-slate-500">{fmtDate(h.dueDate, { weekday: 'short', day: 'numeric' })}</span>
-                  <span className="min-w-0 truncate"><span className="font-medium" style={{ color: h.color }}>{h.subjectName}</span> — {h.title}</span>
+                  <span className="min-w-0 truncate"><span className="font-medium" style={{ color: ink(h.color) }}>{h.subjectName}</span> — {h.title}</span>
                 </li>
               ))}
             </ul>

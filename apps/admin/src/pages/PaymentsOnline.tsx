@@ -91,7 +91,7 @@ function GatewaysTab({ cat, onEdit }: { cat: { connectors: Connector[]; methods:
         const c = cat.connectors.find((x) => x.key === g.connector);
         const methods = g.settings.methods?.length ? g.settings.methods : c?.methods ?? [];
         return (
-          <div key={g.id} className={`card overflow-hidden ${g.enabled ? '' : 'opacity-60'}`}>
+          <div key={g.id} className={`card overflow-hidden ${g.enabled ? '' : 'bg-slate-50 grayscale'}`}>
             <div className="flex items-start gap-3 p-5">
               <div className="grid size-11 shrink-0 place-items-center rounded-xl text-white" style={{ background: cat.methods[methods[0]]?.color ?? '#334155' }}>{c?.kind === 'TEST' ? <FlaskConical className="size-5" /> : <Smartphone className="size-5" />}</div>
               <div className="min-w-0 flex-1">

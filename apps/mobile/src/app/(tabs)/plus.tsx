@@ -26,7 +26,7 @@ export default function Plus() {
       <T muted>Connecté en tant que {user?.firstName} {user?.lastName}</T>
       <Card style={{ padding: 0 }}>
         {ITEMS.map((i, idx) => (
-          <Pressable key={i.href} onPress={() => router.push(i.href)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderTopWidth: idx ? 1 : 0, borderColor: C.border }}>
+          <Pressable key={i.href} onPress={() => router.push(i.href)} accessibilityRole="link" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderTopWidth: idx ? 1 : 0, borderColor: C.border }}>
             <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: C.brand50, alignItems: 'center', justifyContent: 'center' }}><Ionicons name={i.icon} size={20} color={C.brand600} /></View>
             <View style={{ flex: 1 }}><T bold>{i.label}</T><T muted size={12}>{i.hint}</T></View>
             {i.href === '/messages' && unread > 0 && <View style={{ backgroundColor: C.brand600, borderRadius: 10, paddingHorizontal: 7 }}><T size={12} bold style={{ color: 'white' }}>{unread}</T></View>}
@@ -34,7 +34,7 @@ export default function Plus() {
           </Pressable>
         ))}
       </Card>
-      <Pressable onPress={logout} style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, padding: 14 }}>
+      <Pressable onPress={logout} accessibilityRole="button" style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, padding: 14 }}>
         <Ionicons name="log-out-outline" size={18} color={C.red} /><T bold style={{ color: C.red }}>Se déconnecter</T>
       </Pressable>
     </Screen>

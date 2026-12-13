@@ -26,9 +26,9 @@ export function PasswordForm({ forced, onDone }: { forced?: boolean; onDone?: ()
   return (
     <>
       <ErrorText error={error} />
-      <TextInput style={s.input} placeholder={forced ? 'Mot de passe provisoire' : 'Mot de passe actuel'} secureTextEntry value={cur} onChangeText={setCur} />
-      <TextInput style={s.input} placeholder="Nouveau mot de passe (10 caractères, lettres et chiffres)" secureTextEntry value={next} onChangeText={setNext} />
-      <TextInput style={s.input} placeholder="Confirmez le mot de passe" secureTextEntry value={confirm} onChangeText={setConfirm} />
+      <TextInput accessibilityLabel={forced ? 'Mot de passe provisoire' : 'Mot de passe actuel'} style={s.input} placeholder={forced ? 'Mot de passe provisoire' : 'Mot de passe actuel'} secureTextEntry value={cur} onChangeText={setCur} />
+      <TextInput accessibilityLabel="Nouveau mot de passe (10 caractères, lettres et chiffres)" style={s.input} placeholder="Nouveau mot de passe (10 caractères, lettres et chiffres)" secureTextEntry value={next} onChangeText={setNext} />
+      <TextInput accessibilityLabel="Confirmez le mot de passe" style={s.input} placeholder="Confirmez le mot de passe" secureTextEntry value={confirm} onChangeText={setConfirm} />
       <Button title="Enregistrer" onPress={submit} loading={busy} disabled={next.length < 10} />
     </>
   );

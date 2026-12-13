@@ -138,7 +138,20 @@ rendu côté navigateur, dépendances npm, chaîne de construction). Corrections
 Accessibilité (WCAG 2.2 AA) : fenêtres modales `role="dialog"` avec focus piégé et rendu au déclencheur, lien « Aller au
 contenu », messages d’erreur `role="alert"`, notifications `aria-live`, 48 contrôles de formulaire nommés, boutons-icônes
 et interrupteurs nommés, lignes de tableau cliquables accessibles au clavier, contrastes relevés (gris, vert, orange,
-rouge) au-dessus de 4,5:1. Restent à vérifier avec un lecteur d’écran (NVDA, VoiceOver) et sur l’application mobile.
+rouge) au-dessus de 4,5:1.
+
+Audit dynamique (axe-core 4, règles WCAG 2.0/2.1/2.2 A et AA) sur 26 écrans rendus — console (11 pages et connexion),
+portail parents (7) et espace élève (7) : **0 violation**. Points corrigés lors de ce passage : couleurs de matières
+assombries automatiquement jusqu’à 4,6:1 lorsqu’elles servent de texte (`ink()`), passerelles désactivées grisées sans
+opacité globale, pastilles d’état du studio de marque, texte blanc translucide sur bandeaux de marque, champ du studio
+sans nom accessible.
+
+Application mobile : rôles (`button`, `link`, `tab`, `radio`, `alert`), états (`selected`, `checked`, `expanded`,
+`disabled`, `busy`) et noms sur tous les éléments tactiles et champs de saisie, zones tactiles élargies (`hitSlop`) pour
+les liens texte et icônes, bandeau hors connexion et confirmations annoncés (`accessibilityLiveRegion`), compteur de
+notifications non lues vocalisé, gris et vert de texte relevés au-dessus de 4,5:1.
+
+Restent à faire par une personne : parcours complet avec un lecteur d’écran (NVDA, VoiceOver, TalkBack).
 
 Dépendances : aucune vulnérabilité dans l’API, la console et le portail (`npm audit --omit=dev`) ; 3 alertes modérées dans
 l’outillage de construction d’Expo (`@expo/fingerprint`, `minimatch`), non embarqué dans l’application, à résorber avec la

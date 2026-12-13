@@ -4,7 +4,7 @@ import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, Paperclip,
 import { PaymentReturn, PayOnlineDialog, safeUrl, type OnlinePayment } from '../components/PayOnline';
 import { api, cachedGet, openFile } from '../lib/api';
 import { useChildren } from '../lib/children';
-import { DAYS, fmtDate, fmtMoney, fmtNum, fmtSize, gradeColor, METHOD_LABEL, TYPE_LABEL } from '../lib/format';
+import { DAYS, fmtDate, fmtMoney, fmtNum, fmtSize, gradeColor, METHOD_LABEL, TYPE_LABEL, ink } from '../lib/format';
 import type { AttendanceItem, Attachment, ChildDetail, Fees, Grades, Homework, Resource, Slot } from '../lib/types';
 import { Badge, Empty, ErrorBox, Modal, Spinner, Tabs, useToast } from '../components/ui';
 
@@ -139,7 +139,7 @@ export function HomeworkPage() {
                   <div key={h.id} className="card flex gap-3 p-4">
                     <span className="w-1.5 shrink-0 rounded-full" style={{ background: h.color }} />
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: h.color }}>{h.subjectName}</div>
+                      <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: ink(h.color) }}>{h.subjectName}</div>
                       <div className="font-medium">{h.title}</div>
                       {h.description && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{h.description}</p>}
                       <Files items={h.attachments} />
@@ -154,7 +154,7 @@ export function HomeworkPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           {res.data.map((r) => (
             <div key={r.id} className="card p-4">
-              <div className="flex items-center gap-2 text-xs"><Badge tone={kindTone[r.kind]}>{kindLabel[r.kind]}</Badge><span className="font-medium" style={{ color: r.color }}>{r.subjectName}</span><span className="ml-auto text-slate-500">{fmtDate(r.publishAt, { day: 'numeric', month: 'short' })}</span></div>
+              <div className="flex items-center gap-2 text-xs"><Badge tone={kindTone[r.kind]}>{kindLabel[r.kind]}</Badge><span className="font-medium" style={{ color: ink(r.color) }}>{r.subjectName}</span><span className="ml-auto text-slate-500">{fmtDate(r.publishAt, { day: 'numeric', month: 'short' })}</span></div>
               <div className="mt-1.5 flex items-start gap-2 font-medium"><FileText className="mt-0.5 size-4 shrink-0 text-slate-500" />{r.title}</div>
               {r.description && <p className="mt-1 text-sm text-slate-600">{r.description}</p>}
               <Files items={r.attachments} />
@@ -302,7 +302,7 @@ export function FeesPage() {
           {online && data.balance > 0 && (
             <button onClick={() => setPaying(true)} className="mb-4 flex w-full items-center gap-4 rounded-2xl bg-gradient-to-r from-brand-700 to-brand-500 p-4 text-left text-white shadow-sm">
               <span className="grid size-11 place-items-center rounded-xl bg-white/15"><Smartphone className="size-6" /></span>
-              <span className="flex-1"><span className="block font-semibold">Réglez depuis votre téléphone</span><span className="text-sm text-white/80">Orange Money · Moov Money · Wave · carte — reçu immédiat</span></span>
+              <span className="flex-1"><span className="block font-semibold">Réglez depuis votre téléphone</span><span className="text-sm text-white/90">Orange Money · Moov Money · Wave · carte — reçu immédiat</span></span>
               <span className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-brand-800">Payer</span>
             </button>
           )}

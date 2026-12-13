@@ -8,7 +8,7 @@ import { CHILD_COLORS } from '../lib/format';
 /** Couleurs de l'application, remplacées au démarrage par la marque de l'établissement (lib/brand.ts). */
 export const C = {
   brand: '#064e3b', onBrand: '#ffffff', brand600: '#047857', brand50: '#ecfdf5', accent: '#d4a017', bg: '#f8fafc', card: '#ffffff',
-  text: '#0f172a', muted: '#64748b', faint: '#94a3b8', border: '#e2e8f0', red: '#dc2626', green: '#059669', amber: '#b45309',
+  text: '#0f172a', muted: '#64748b', faint: '#94a3b8', border: '#e2e8f0', red: '#dc2626', green: '#047857', amber: '#b45309',
 };
 
 export function Screen({ children, onRefresh, refreshing = false, switcher = true }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean; switcher?: boolean }) {
@@ -29,7 +29,7 @@ function OfflineBanner() {
   useEffect(() => onOffline(setOff), []);
   if (!off) return null;
   return (
-    <View style={{ backgroundColor: C.accent, paddingVertical: 4, flexDirection: 'row', justifyContent: 'center', gap: 6, alignItems: 'center' }}>
+    <View accessibilityLiveRegion="polite" accessibilityRole="text" style={{ backgroundColor: C.accent, paddingVertical: 4, flexDirection: 'row', justifyContent: 'center', gap: 6, alignItems: 'center' }}>
       <Ionicons name="cloud-offline-outline" size={14} color="#451a03" />
       <Text style={{ fontSize: 12, color: '#451a03', fontWeight: '600' }}>Hors connexion — dernières données enregistrées</Text>
     </View>
@@ -54,11 +54,11 @@ export function ChildSwitcher() {
         {children.map((c, i) => {
           const active = c.id === current?.id;
           return (
-            <Pressable key={c.id} onPress={() => select(c.id)} accessibilityRole="button" accessibilityState={{ selected: active }}
+            <Pressable key={c.id} onPress={() => select(c.id)} accessibilityRole="button" accessibilityState={{ selected: active }} accessibilityLabel={`${c.firstName}, ${c.className}`}
               style={[s.chip, active ? { backgroundColor: CHILD_COLORS[i % CHILD_COLORS.length], borderColor: 'transparent' } : null]}>
               <Avatar name={c.firstName} index={i} size={26} />
               <Text style={{ fontWeight: '600', color: active ? 'white' : C.text }}>{c.firstName}</Text>
-              <Text style={{ fontSize: 12, color: active ? 'rgba(255,255,255,0.8)' : C.faint }}>{c.className}</Text>
+              <Text style={{ fontSize: 12, color: active ? 'rgba(255,255,255,0.92)' : C.muted }}>{c.className}</Text>
             </Pressable>
           );
         })}
@@ -69,7 +69,7 @@ export function ChildSwitcher() {
 
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
   const body = <View style={[s.card, style]}>{children}</View>;
-  return onPress ? <Pressable onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>{body}</Pressable> : body;
+  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>{body}</Pressable> : body;
 }
 
 export const T = ({ children, style, muted, bold, size, numberOfLines }: { children: ReactNode; style?: StyleProp<TextStyle>; muted?: boolean; bold?: boolean; size?: number; numberOfLines?: number }) => (
@@ -93,27 +93,27 @@ export function Button({ title, onPress, icon, variant = 'primary', disabled, lo
   const bg = variant === 'primary' ? C.brand600 : variant === 'danger' ? C.red : 'white';
   const fg = variant === 'secondary' ? C.text : 'white';
   return (
-    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button"
+    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       style={({ pressed }) => [s.btn, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, borderWidth: variant === 'secondary' ? 1 : 0 }]}>
       {loading ? <ActivityIndicator color={fg} /> : <>{icon && <Ionicons name={icon} size={18} color={fg} />}<Text style={{ color: fg, fontWeight: '600', fontSize: 15 }}>{title}</Text></>}
     </Pressable>
   );
 }
 
-export function Loader() { return <View style={{ padding: 48 }}><ActivityIndicator color={C.brand} size="large" /></View>; }
+export function Loader() { return <View style={{ padding: 48 }}><ActivityIndicator color={C.brand} size="large" accessibilityLabel="Chargement" /></View>; }
 export function Empty({ text, icon = 'checkmark-circle-outline' }: { text: string; icon?: keyof typeof Ionicons.glyphMap }) {
-  return <Card style={{ alignItems: 'center', paddingVertical: 32, gap: 8 }}><Ionicons name={icon} size={32} color={C.faint} /><T muted style={{ textAlign: 'center' }}>{text}</T></Card>;
+  return <Card style={{ alignItems: 'center', paddingVertical: 32, gap: 8 }}><Ionicons name={icon} size={32} color={C.faint} importantForAccessibility="no" accessibilityElementsHidden /><T muted style={{ textAlign: 'center' }}>{text}</T></Card>;
 }
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null;
-  return <View style={{ backgroundColor: '#fef2f2', borderRadius: 10, padding: 10 }}><Text style={{ color: C.red }}>{(error as Error).message}</Text></View>;
+  return <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ backgroundColor: '#fef2f2', borderRadius: 10, padding: 10 }}><Text style={{ color: '#b91c1c' }}>{(error as Error).message}</Text></View>;
 }
 
 export function Segmented<V extends string>({ value, onChange, items }: { value: V; onChange: (v: V) => void; items: { value: V; label: string }[] }) {
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#e2e8f0', borderRadius: 10, padding: 3 }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#e2e8f0', borderRadius: 10, padding: 3 }}>
       {items.map((i) => (
-        <Pressable key={i.value} onPress={() => onChange(i.value)} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: value === i.value ? 'white' : 'transparent', alignItems: 'center' }}>
+        <Pressable key={i.value} onPress={() => onChange(i.value)} accessibilityRole="tab" accessibilityState={{ selected: value === i.value }} style={{ flex: 1, minHeight: 36, justifyContent: 'center', paddingVertical: 8, borderRadius: 8, backgroundColor: value === i.value ? 'white' : 'transparent', alignItems: 'center' }}>
           <Text style={{ fontSize: 13, fontWeight: value === i.value ? '700' : '500', color: value === i.value ? C.brand : C.muted }}>{i.label}</Text>
         </Pressable>
       ))}

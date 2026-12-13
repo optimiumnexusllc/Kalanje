@@ -219,7 +219,7 @@ function Row({ ctx, s, k, label, hint, children, wide }: { ctx: Ctx; s: Section;
 function Text({ ctx, s, k, label, hint, area, max, placeholder, wide, type = 'text' }: { ctx: Ctx; s: Section; k: string; label: string; hint?: string; area?: boolean; max?: number; placeholder?: string; wide?: boolean; type?: string }) {
   const v = ctx.draft[s]?.[k];
   const inherited = ctx.eff[s][k];
-  const common = { className: 'input', value: (v as string | null | undefined) ?? '', maxLength: max, placeholder: placeholder ?? (inherited ? String(inherited) : ''),
+  const common = { 'aria-label': label, className: 'input', value: (v as string | null | undefined) ?? '', maxLength: max, placeholder: placeholder ?? (inherited ? String(inherited) : ''),
     onChange: (e: { target: { value: string } }) => (e.target.value === '' ? unset(ctx, s, k) : setVal(ctx, s, k, e.target.value)) };
   return (
     <Row ctx={ctx} s={s} k={k} label={label} hint={hint} wide={wide || area}>
@@ -760,7 +760,7 @@ function ConsolePreview({ t }: { t: Theme }) {
             <div key={n} className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 last:border-0">
               <span className="grid size-6 place-items-center rounded-full bg-brand-100 text-[10px] font-semibold text-brand-700">{n[0]}</span>
               <span className="flex-1 truncate text-slate-800">{n}</span><span className="text-slate-500">{c}</span>
-              <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: `color-mix(in srgb, var(--color-${tone === 'green' ? 'success' : tone === 'amber' ? 'warning' : 'danger'}) 14%, white)`, color: `var(--color-${tone === 'green' ? 'success' : tone === 'amber' ? 'warning' : 'danger'})` }}>{s}</span>
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: `color-mix(in srgb, var(--color-${tone === 'green' ? 'success' : tone === 'amber' ? 'warning' : 'danger'}) 14%, white)`, color: tone === 'green' ? '#065f46' : tone === 'amber' ? '#92400e' : '#991b1b' }}>{s}</span>
             </div>
           ))}
         </div>

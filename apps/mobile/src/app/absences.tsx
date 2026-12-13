@@ -55,7 +55,7 @@ export default function Absences() {
               </View>
               {a.type === 'ABSENCE' && (a.justificationStatus === 'ACCEPTED' ? <Badge tone="green">Justifiée</Badge>
                 : a.justificationStatus === 'PENDING' ? <Badge tone="amber">En examen</Badge>
-                : <Pressable onPress={() => setItem(a)} style={{ backgroundColor: C.brand600, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}><T bold size={13} style={{ color: 'white' }}>{a.justificationStatus === 'REJECTED' ? 'Renvoyer' : 'Justifier'}</T></Pressable>)}
+                : <Pressable onPress={() => setItem(a)} accessibilityRole="button" style={{ backgroundColor: C.brand600, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}><T bold size={13} style={{ color: 'white' }}>{a.justificationStatus === 'REJECTED' ? 'Renvoyer' : 'Justifier'}</T></Pressable>)}
             </Card>
           ))}
         </>
@@ -68,10 +68,10 @@ export default function Absences() {
             <ErrorText error={m.error} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {['Maladie', 'Rendez-vous médical', 'Événement familial', 'Transport'].map((r) => (
-                <Pressable key={r} onPress={() => setReason(r)} style={{ backgroundColor: reason === r ? C.brand50 : '#f1f5f9', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}><T size={13}>{r}</T></Pressable>
+                <Pressable key={r} onPress={() => setReason(r)} accessibilityRole="radio" accessibilityState={{ checked: reason === r }} style={{ backgroundColor: reason === r ? C.brand50 : '#f1f5f9', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}><T size={13}>{r}</T></Pressable>
               ))}
             </View>
-            <TextInput style={[s.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline placeholder="Motif de l’absence…" value={reason} onChangeText={setReason} />
+            <TextInput accessibilityLabel="Motif de l’absence…" style={[s.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline placeholder="Motif de l’absence…" value={reason} onChangeText={setReason} />
             <Button title={photo ? 'Photo jointe ✓ (changer)' : 'Photographier le certificat (facultatif)'} icon="camera-outline" variant="secondary" onPress={takePhoto} />
             <Button title="Envoyer à l’école" onPress={() => m.mutate()} loading={m.isPending} disabled={reason.length < 3} />
             <Button title="Annuler" variant="secondary" onPress={() => setItem(null)} />

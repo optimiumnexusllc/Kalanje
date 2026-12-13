@@ -284,7 +284,7 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
             <div className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm shadow-sm ${m.mine ? 'rounded-br-sm bg-brand-600 text-white' : 'rounded-bl-sm bg-white'}`}>
               {!m.mine && <div className="mb-0.5 text-xs font-medium text-brand-700">{m.senderName}</div>}
               <div className="whitespace-pre-line">{m.body}</div>
-              <div className={`mt-1 text-right text-[10px] ${m.mine ? 'text-white/70' : 'text-slate-500'}`}>{fmtDateTime(m.createdAt)}</div>
+              <div className={`mt-1 text-right text-[10px] ${m.mine ? 'text-white/90' : 'text-slate-500'}`}>{fmtDateTime(m.createdAt)}</div>
             </div>
           </div>
         ))}

@@ -26,7 +26,7 @@ export default function Notes() {
     <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {periods.map((p) => (
-          <Pressable key={p.id} onPress={() => setPeriodId(p.id)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: p.id === pid ? C.brand600 : 'white', borderWidth: 1, borderColor: p.id === pid ? C.brand600 : C.border }}>
+          <Pressable key={p.id} onPress={() => setPeriodId(p.id)} accessibilityRole="tab" accessibilityState={{ selected: p.id === pid }} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: p.id === pid ? C.brand600 : 'white', borderWidth: 1, borderColor: p.id === pid ? C.brand600 : C.border }}>
             <Text style={{ color: p.id === pid ? 'white' : C.text, fontSize: 13, fontWeight: '600' }}>{p.label}</Text>
           </Pressable>
         ))}
@@ -46,7 +46,7 @@ export default function Notes() {
             const isOpen = open === s.classSubjectId;
             return (
               <Card key={s.classSubjectId} style={{ padding: 0 }}>
-                <Pressable onPress={() => setOpen(isOpen ? null : s.classSubjectId)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }}>
+                <Pressable onPress={() => setOpen(isOpen ? null : s.classSubjectId)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }}>
                   <View style={{ width: 5, height: 38, borderRadius: 3, backgroundColor: s.color }} />
                   <View style={{ flex: 1 }}>
                     <T bold numberOfLines={1}>{s.subjectName}</T>

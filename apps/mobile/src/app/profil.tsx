@@ -41,7 +41,7 @@ export default function Profil() {
       </Card>
       <Section>Mot de passe</Section>
       <Card style={{ gap: 10 }}>
-        {saved && <T style={{ color: C.green }}>Mot de passe modifié.</T>}
+        {saved && <T style={{ color: C.green }} >Mot de passe modifié.</T>}
         <PasswordForm onDone={() => setSaved(true)} />
       </Card>
       <Button title="Se déconnecter" variant="danger" icon="log-out-outline" onPress={logout} />

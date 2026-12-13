@@ -19,7 +19,7 @@ export default function Horaires() {
     <Screen onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       <View style={{ flexDirection: 'row', gap: 4 }}>
         {[1, 2, 3, 4, 5, 6].map((d) => (
-          <Pressable key={d} onPress={() => setDay(d)} style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: day === d ? C.brand600 : d === dow ? C.brand50 : 'white', borderWidth: 1, borderColor: day === d ? C.brand600 : C.border }}>
+          <Pressable key={d} onPress={() => setDay(d)} accessibilityRole="tab" accessibilityState={{ selected: day === d }} style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: day === d ? C.brand600 : d === dow ? C.brand50 : 'white', borderWidth: 1, borderColor: day === d ? C.brand600 : C.border }}>
             <Text style={{ fontSize: 12, fontWeight: '700', color: day === d ? 'white' : C.text }}>{DAYS[d].slice(0, 3)}</Text>
           </Pressable>
         ))}

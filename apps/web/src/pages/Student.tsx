@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { api, openFile } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { DAYS, fmtDate, fmtNum, fmtSize, gradeColor } from '../lib/format';
+import { DAYS, fmtDate, fmtNum, fmtSize, gradeColor, ink } from '../lib/format';
 import { BrandMark, useBrand } from '../lib/brand';
 import { Markdown } from '../components/Markdown';
 import { Empty, ErrorBox, Modal, Spinner, useToast } from '../components/ui';
@@ -36,7 +36,7 @@ function Ring({ value, size = 64, stroke = 7, color = 'var(--color-brand-600)', 
     </div>
   );
 }
-const SubjectDot = ({ s }: { s?: Subject }) => s ? <span className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: s.color }}><span className="size-2 rounded-full" style={{ background: s.color }} />{s.name}</span> : null;
+const SubjectDot = ({ s }: { s?: Subject }) => s ? <span className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: ink(s.color) }}><span className="size-2 rounded-full" style={{ background: s.color }} />{s.name}</span> : null;
 
 export function StudentLayout() {
   const { logout } = useAuth();
@@ -103,17 +103,17 @@ export function StudentHome() {
         <div className="absolute -right-10 -top-10 size-48 rounded-full bg-white/10" /><div className="absolute -bottom-16 right-24 size-40 rounded-full bg-accent/30" />
         <div className="relative flex flex-wrap items-center gap-6">
           <div className="min-w-0 flex-1 basis-64">
-            <p className="text-sm text-white/80">{hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir'},</p>
+            <p className="text-sm text-white/90">{hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir'},</p>
             <h1 className="text-2xl font-bold font-heading">{me.firstName} 👋</h1>
-            <p className="mt-1 text-sm text-white/85">{me.className} · {me.school.name}</p>
+            <p className="mt-1 text-sm text-white/90">{me.className} · {me.school.name}</p>
             {me.space.welcomeMessage && <p className="mt-3 max-w-lg text-sm text-white/90">{me.space.welcomeMessage}</p>}
           </div>
           {d.data && <div className="flex items-center gap-5">
-            <Ring value={d.data.progress} size={92} stroke={9} color="#fde68a"><div><div className="text-xl font-bold">{d.data.progress}%</div><div className="text-[10px] text-white/80">des leçons</div></div></Ring>
+            <Ring value={d.data.progress} size={92} stroke={9} color="#fde68a"><div><div className="text-xl font-bold">{d.data.progress}%</div><div className="text-[10px] text-white/90">des leçons</div></div></Ring>
             <div className="space-y-2 text-sm">
               <div className="flex items-center gap-2"><Flame className="size-4 text-amber-300" /><b>{d.data.streak}</b> jour{d.data.streak > 1 ? 's' : ''} d’affilée</div>
-              <div className="flex items-center gap-2"><BookOpen className="size-4 text-white/80" />{d.data.lessonsDone}/{d.data.lessonsTotal} leçons</div>
-              <div className="flex items-center gap-2"><ListChecks className="size-4 text-white/80" />{d.data.quizzesDone}/{d.data.quizzesTotal} exercices</div>
+              <div className="flex items-center gap-2"><BookOpen className="size-4 text-white/90" />{d.data.lessonsDone}/{d.data.lessonsTotal} leçons</div>
+              <div className="flex items-center gap-2"><ListChecks className="size-4 text-white/90" />{d.data.quizzesDone}/{d.data.quizzesTotal} exercices</div>
             </div>
           </div>}
         </div>
@@ -151,7 +151,7 @@ export function StudentHome() {
             {lb.data && !!lb.data.length && <section className="card p-5">
               <h2 className="mb-3 flex items-center gap-2 font-semibold"><Trophy className="size-4 text-amber-500" />Classement de la classe <span className="text-xs font-normal text-slate-500">· 30 jours</span></h2>
               <ol className="space-y-1.5">{lb.data.map((r) => (
-                <li key={r.rank} className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm ${r.me ? 'bg-brand-50 font-semibold text-brand-800' : ''}`}><span className={`grid size-6 place-items-center rounded-full text-xs font-bold ${r.rank <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{r.rank}</span><span className="flex-1">{r.name}{r.me && ' (toi)'}</span><span className="tabular-nums text-slate-500">{r.points} pts</span></li>))}</ol>
+                <li key={r.rank} className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm ${r.me ? 'bg-brand-50 font-semibold text-brand-800' : ''}`}><span className={`grid size-6 place-items-center rounded-full text-xs font-bold ${r.rank <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{r.rank}</span><span className="flex-1">{r.name}{r.me && ' (toi)'}</span><span className="tabular-nums text-slate-600">{r.points} pts</span></li>))}</ol>
             </section>}
           </div>
         </div>
@@ -179,9 +179,9 @@ export function StudentCourses() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((c) => (
             <Link key={c.id} to={`/cours/${c.id}`} className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md">
-              <div className="relative h-24 p-4 text-white" style={{ background: `linear-gradient(135deg, ${c.color ?? c.subject?.color ?? '#047857'}, ${c.color ?? c.subject?.color ?? '#047857'}cc)` }}>
+              <div className="relative h-24 p-4 text-white" style={{ background: `linear-gradient(135deg, ${ink(c.color ?? c.subject?.color)}, ${ink(c.color ?? c.subject?.color)}e6)` }}>
                 <BookOpen className="absolute right-3 top-3 size-16 opacity-15" />
-                <div className="text-xs font-medium uppercase tracking-wide text-white/85">{c.subject?.name}</div>
+                <div className="text-xs font-medium uppercase tracking-wide text-white/90">{c.subject?.name}</div>
                 <div className="mt-1 line-clamp-2 text-lg font-semibold leading-snug">{c.title}</div>
               </div>
               <div className="flex flex-1 flex-col p-4">
@@ -209,15 +209,15 @@ export function StudentCourse() {
   const done = useMutation({ mutationFn: (v: boolean) => api.post(`/student/lessons/${l.id}/complete`, { done: v }),
     onSuccess: (_r, v) => { qc.invalidateQueries({ queryKey: ['student-course', id] }); qc.invalidateQueries({ queryKey: ['student-courses'] }); qc.invalidateQueries({ queryKey: ['student-dash'] }); if (v && cur < lessons.length - 1) { setIdx(cur + 1); window.scrollTo(0, 0); } } });
   if (!q.data) return <Spinner />;
-  const color = q.data.color ?? q.data.subject?.color ?? '#047857';
+  const color = ink(q.data.color ?? q.data.subject?.color, '#047857');
   const pct = lessons.length ? Math.round((lessons.filter((x) => x.done).length / lessons.length) * 100) : 0;
   return (
     <div>
       <Link to="/cours" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="size-4" />Mes cours</Link>
-      <div className="mb-5 rounded-2xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)` }}>
-        <div className="text-xs font-medium uppercase tracking-wide text-white/85">{q.data.subject?.name}{q.data.subject?.teacher ? ` · ${q.data.subject.teacher}` : ''}</div>
+      <div className="mb-5 rounded-2xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${color}, ${color}e6)` }}>
+        <div className="text-xs font-medium uppercase tracking-wide text-white/90">{q.data.subject?.name}{q.data.subject?.teacher ? ` · ${q.data.subject.teacher}` : ''}</div>
         <h1 className="mt-1 text-2xl font-bold font-heading">{q.data.title}</h1>
-        <p className="mt-1 text-sm text-white/85">{q.data.description}</p>
+        <p className="mt-1 text-sm text-white/90">{q.data.description}</p>
         <div className="mt-3 flex items-center gap-3"><div className="h-2 flex-1 rounded-full bg-white/25"><div className="h-2 rounded-full bg-white" style={{ width: `${pct}%` }} /></div><span className="text-sm font-semibold">{pct}%</span></div>
       </div>
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
@@ -232,7 +232,7 @@ export function StudentCourse() {
         {l ? <article className="card p-6">
           <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Leçon {cur + 1} sur {lessons.length}</div>
           <h2 className="mt-1 text-2xl font-bold text-slate-900 font-heading">{l.title}</h2>
-          {l.videoUrl && <a href={l.videoUrl} target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-3 rounded-xl bg-slate-900 p-4 text-white hover:bg-slate-800"><Video className="size-8 text-red-400" /><span><span className="block font-semibold">Regarder la vidéo de la leçon</span><span className="text-xs text-white/70">S’ouvre dans un nouvel onglet</span></span></a>}
+          {l.videoUrl && <a href={l.videoUrl} target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-3 rounded-xl bg-slate-900 p-4 text-white hover:bg-slate-800"><Video className="size-8 text-red-400" /><span><span className="block font-semibold">Regarder la vidéo de la leçon</span><span className="text-xs text-white/90">S’ouvre dans un nouvel onglet</span></span></a>}
           <div className="mt-2"><Markdown source={l.content} /></div>
           {!!l.attachments.length && <div className="mt-5 space-y-2">{l.attachments.map((a) => <button key={a.id} onClick={() => openFile(`/files/${a.id}`).catch((e) => toast('error', e.message))} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left text-sm hover:bg-slate-50"><Download className="size-4 text-brand-600" /><span className="flex-1 truncate">{a.filename}</span><span className="text-xs text-slate-500">{fmtSize(a.size)}</span></button>)}</div>}
           {!!l.quizzes.length && <div className="mt-5 rounded-xl bg-amber-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-amber-900"><Lightbulb className="size-4" />Vérifie ce que tu as compris</div>
@@ -305,8 +305,8 @@ export function StudentQuiz() {
     <div className="mx-auto max-w-2xl">
       <Link to="/exercices" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500"><ArrowLeft className="size-4" />Exercices</Link>
       <div className="card overflow-hidden">
-        <div className="p-6 text-white" style={{ background: `linear-gradient(135deg, ${info.subject?.color ?? '#047857'}, ${info.subject?.color ?? '#047857'}bb)` }}>
-          <div className="text-xs font-medium uppercase tracking-wide text-white/85">{info.subject?.name} · {KIND[info.kind]}</div>
+        <div className="p-6 text-white" style={{ background: `linear-gradient(135deg, ${ink(info.subject?.color, '#047857')}, ${ink(info.subject?.color, '#047857')}e6)` }}>
+          <div className="text-xs font-medium uppercase tracking-wide text-white/90">{info.subject?.name} · {KIND[info.kind]}</div>
           <h1 className="mt-1 text-2xl font-bold font-heading">{info.title}</h1>
           {info.description && <p className="mt-2 text-sm text-white/90">{info.description}</p>}
         </div>

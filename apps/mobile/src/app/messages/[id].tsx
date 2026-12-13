@@ -27,13 +27,13 @@ export default function Thread() {
             <View style={{ maxWidth: '85%', backgroundColor: m.mine ? C.brand600 : 'white', borderRadius: 16, padding: 10, borderBottomRightRadius: m.mine ? 4 : 16, borderBottomLeftRadius: m.mine ? 16 : 4 }}>
               {!m.mine && <T size={12} bold style={{ color: C.brand600 }}>{m.senderName}</T>}
               <T style={{ color: m.mine ? 'white' : C.text }}>{m.body}</T>
-              <T size={10} style={{ color: m.mine ? 'rgba(255,255,255,0.7)' : C.faint, textAlign: 'right', marginTop: 2 }}>{fmtDateTime(m.createdAt)}</T>
+              <T size={10} style={{ color: m.mine ? 'rgba(255,255,255,0.9)' : C.muted, textAlign: 'right', marginTop: 2 }}>{fmtDateTime(m.createdAt)}</T>
             </View>
           </View>
         )} />
       <View style={{ flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1, borderColor: C.border, backgroundColor: 'white' }}>
-        <TextInput style={[s.input, { flex: 1, paddingVertical: 10 }]} placeholder="Votre message…" value={body} onChangeText={setBody} multiline />
-        <Pressable onPress={() => body.trim() && send.mutate()} disabled={!body.trim() || send.isPending} accessibilityLabel="Envoyer"
+        <TextInput accessibilityLabel="Votre message…" style={[s.input, { flex: 1, paddingVertical: 10 }]} placeholder="Votre message…" value={body} onChangeText={setBody} multiline />
+        <Pressable onPress={() => body.trim() && send.mutate()} disabled={!body.trim() || send.isPending} accessibilityRole="button" accessibilityLabel="Envoyer le message" accessibilityState={{ disabled: !body.trim() || send.isPending }}
           style={{ backgroundColor: C.brand600, borderRadius: 12, width: 46, alignItems: 'center', justifyContent: 'center', opacity: body.trim() ? 1 : 0.5 }}>
           <Ionicons name="send" size={18} color="white" />
         </Pressable>

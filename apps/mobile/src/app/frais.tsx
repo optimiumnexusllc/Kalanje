@@ -40,7 +40,7 @@ export default function Frais() {
             <Card key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Ionicons name="receipt-outline" size={22} color={C.green} />
               <View style={{ flex: 1 }}><T bold>{fmtMoney(p.amount, d.currency)}</T><T muted size={12}>{fmtDate(p.paidAt)} · {METHOD_LABEL[p.method]} · {p.receiptNumber}</T></View>
-              <Pressable onPress={() => openFile(`/payments/${p.id}/receipt.pdf`, `recu-${p.receiptNumber}.pdf`).catch(() => undefined)} accessibilityLabel="Télécharger le reçu" style={{ padding: 8 }}><Ionicons name="download-outline" size={20} color={C.brand600} /></Pressable>
+              <Pressable onPress={() => openFile(`/payments/${p.id}/receipt.pdf`, `recu-${p.receiptNumber}.pdf`).catch(() => undefined)} accessibilityRole="button" accessibilityLabel={`Télécharger le reçu ${p.receiptNumber}`} style={{ padding: 8 }}><Ionicons name="download-outline" size={20} color={C.brand600} /></Pressable>
             </Card>
           ))}
         </>
@@ -83,14 +83,14 @@ function PayOnline({ childId, balance }: { childId: string; balance: number }) {
       <T bold size={16}>Payer en ligne</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {opts.data.methods.map((x) => (
-          <Pressable key={`${x.gatewayId}${x.method}`} onPress={() => setSel(x)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: m?.method === x.method ? x.color : '#e2e8f0' }}>
+          <Pressable key={`${x.gatewayId}${x.method}`} onPress={() => setSel(x)} accessibilityRole="radio" accessibilityState={{ checked: sel?.gatewayId === x.gatewayId && sel?.method === x.method }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: m?.method === x.method ? x.color : '#e2e8f0' }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: x.color }} /><T bold size={13}>{x.label}</T>
           </Pressable>
         ))}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <T muted>Montant</T>
-        <TextInput value={amount} onChangeText={setAmount} keyboardType="number-pad" style={{ flex: 1, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 }} />
+        <TextInput accessibilityLabel="Montant à payer (FCFA)" value={amount} onChangeText={setAmount} keyboardType="number-pad" style={{ flex: 1, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 }} />
         <T muted>FCFA</T>
       </View>
       {fees > 0 && <T muted size={12}>+ {fmtMoney(fees, 'FCFA')} de frais de transaction</T>}

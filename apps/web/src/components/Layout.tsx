@@ -33,7 +33,7 @@ export function ChildSwitcher() {
               style={active ? { background: CHILD_COLORS[i % CHILD_COLORS.length] } : undefined}>
               <ChildAvatar child={c} index={i} size="sm" />
               <span className="font-medium">{c.firstName}</span>
-              <span className={`text-xs ${active ? 'text-white/80' : 'text-slate-500'}`}>{c.className}</span>
+              <span className={`text-xs ${active ? 'text-white/90' : 'text-slate-500'}`}>{c.className}</span>
             </button>
           );
         })}

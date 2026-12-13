@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, FileText, Paperclip, Plus, Trash2 } from 'lucide-react';
 import { api, openFile, qs } from '../lib/api';
 import { k, useTeaching } from '../lib/hooks';
-import { fmtDate, fmtSize, today } from '../lib/format';
+import { fmtDate, fmtSize, today, ink } from '../lib/format';
 import type { Attachment, Homework, Resource } from '../lib/types';
 import { Badge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Tabs, useToast } from '../components/ui';
 
@@ -69,7 +69,7 @@ export function HomeworkPage() {
                 <div className="text-xl font-semibold text-brand-900">{fmtDate(h.dueDate, { day: 'numeric' })}</div>
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-xs"><Badge tone="blue">{h.className}</Badge><span className="font-medium" style={{ color: h.color }}>{h.subjectName}</span></div>
+                <div className="flex flex-wrap items-center gap-2 text-xs"><Badge tone="blue">{h.className}</Badge><span className="font-medium" style={{ color: ink(h.color) }}>{h.subjectName}</span></div>
                 <div className="mt-1 font-medium">{h.title}</div>
                 {h.description && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{h.description}</p>}
                 <Attachments items={h.attachments} />
@@ -84,7 +84,7 @@ export function HomeworkPage() {
             <div key={r.id} className="card p-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs"><Badge tone={r.kind === 'CORRIGE' ? 'green' : r.kind === 'COURS' ? 'violet' : 'blue'}>{KIND[r.kind]}</Badge><span>{r.className}</span><span style={{ color: r.color }}>{r.subjectName}</span></div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs"><Badge tone={r.kind === 'CORRIGE' ? 'green' : r.kind === 'COURS' ? 'violet' : 'blue'}>{KIND[r.kind]}</Badge><span>{r.className}</span><span style={{ color: ink(r.color) }}>{r.subjectName}</span></div>
                   <div className="mt-1 font-medium">{r.title}</div>
                   <div className="text-xs text-slate-500">{new Date(r.publishAt) > new Date() ? `Publication programmée le ${fmtDate(r.publishAt)}` : `Publié le ${fmtDate(r.publishAt)}`}</div>
                 </div>

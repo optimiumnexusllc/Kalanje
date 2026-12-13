@@ -21,7 +21,7 @@ export default function Messages() {
             <T muted size={12} numberOfLines={1}>{c.subject} · {c.studentName}</T>
             <T size={13} numberOfLines={1}>{c.lastMessage}</T>
           </View>
-          {c.unread > 0 && <Pressable style={{ backgroundColor: C.brand600, borderRadius: 10, paddingHorizontal: 7 }}><T size={12} bold style={{ color: 'white' }}>{c.unread}</T></Pressable>}
+          {c.unread > 0 && <View accessibilityLabel={`${c.unread} non lu${c.unread > 1 ? 's' : ''}`} style={{ backgroundColor: C.brand600, borderRadius: 10, paddingHorizontal: 7 }}><T size={12} bold style={{ color: 'white' }}>{c.unread}</T></View>}
         </Card>
       ))}
     </Screen>

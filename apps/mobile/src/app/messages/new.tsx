@@ -27,18 +27,18 @@ export default function NewMessage() {
       <ErrorText error={m.error} />
       <Section>Concernant</Section>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {children.map((c) => <Pressable key={c.id} style={chip(c.id === studentId)} onPress={() => { setStudentId(c.id); setStaffId(''); }}><T bold={c.id === studentId}>{c.firstName}</T></Pressable>)}
+        {children.map((c) => <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{ checked: c.id === studentId }} style={chip(c.id === studentId)} onPress={() => { setStudentId(c.id); setStaffId(''); }}><T bold={c.id === studentId}>{c.firstName}</T></Pressable>)}
       </View>
       <Section>Destinataire</Section>
       <View style={{ gap: 6 }}>
         {contacts.data?.map((c) => (
-          <Pressable key={c.id} style={chip(c.id === staffId)} onPress={() => setStaffId(c.id)}>
+          <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{ checked: c.id === staffId }} style={chip(c.id === staffId)} onPress={() => setStaffId(c.id)}>
             <T bold>{c.name}</T><T muted size={12}>{c.subjects.length ? c.subjects.join(', ') : c.role}</T>
           </Pressable>
         ))}
       </View>
-      <TextInput style={s.input} placeholder="Objet" value={subject} onChangeText={setSubject} />
-      <TextInput style={[s.input, { minHeight: 120, textAlignVertical: 'top' }]} placeholder="Votre message" multiline value={body} onChangeText={setBody} />
+      <TextInput accessibilityLabel="Objet" style={s.input} placeholder="Objet" value={subject} onChangeText={setSubject} />
+      <TextInput accessibilityLabel="Votre message" style={[s.input, { minHeight: 120, textAlignVertical: 'top' }]} placeholder="Votre message" multiline value={body} onChangeText={setBody} />
       <Button title="Envoyer" icon="send-outline" onPress={() => m.mutate()} loading={m.isPending} disabled={!staffId || !subject || !body} />
     </ScrollView>
   );

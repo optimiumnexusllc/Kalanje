@@ -13,7 +13,7 @@ export function Files({ items }: { items: Attachment[] }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
       {items.map((f) => (
-        <Pressable key={f.id} onPress={() => openFile(`/files/${f.id}`, f.filename).catch(() => undefined)} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', backgroundColor: C.brand50, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 }}>
+        <Pressable key={f.id} accessibilityRole="link" accessibilityLabel={`Ouvrir la pièce jointe ${f.filename}`} onPress={() => openFile(`/files/${f.id}`, f.filename).catch(() => undefined)} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', backgroundColor: C.brand50, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 }}>
           <Ionicons name="attach" size={14} color={C.brand600} /><T size={12} style={{ color: C.brand600 }} numberOfLines={1}>{f.filename}</T>
         </Pressable>
       ))}

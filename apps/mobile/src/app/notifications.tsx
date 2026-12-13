@@ -25,7 +25,7 @@ export default function Notifications() {
   };
   return (
     <Screen switcher={false} onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
-      {!!q.data?.unread && <Pressable onPress={() => readAll.mutate()}><T bold style={{ color: C.brand600, textAlign: 'right' }}>Tout marquer comme lu</T></Pressable>}
+      {!!q.data?.unread && <Pressable accessibilityRole="button" hitSlop={10} style={{ minHeight: 32, justifyContent: 'center' }} onPress={() => readAll.mutate()}><T bold style={{ color: C.brand600, textAlign: 'right' }}>Tout marquer comme lu</T></Pressable>}
       {q.isLoading ? <Loader /> : !q.data?.items.length ? <Empty text="Aucune notification." icon="notifications-outline" /> : q.data.items.map((n) => {
         const child = children.find((c) => c.id === n.studentId);
         return (
@@ -34,7 +34,7 @@ export default function Notifications() {
             <View style={{ flex: 1 }}>
               <T bold={!n.readAt}>{n.title}</T>
               <T muted>{n.body}</T>
-              <T size={11} style={{ color: C.faint, marginTop: 2 }}>{fmtDateTime(n.createdAt)}{child ? ` · ${child.firstName}` : ''}</T>
+              <T size={11} style={{ color: C.muted, marginTop: 2 }}>{fmtDateTime(n.createdAt)}{child ? ` · ${child.firstName}` : ''}</T>
             </View>
           </Card>
         );
