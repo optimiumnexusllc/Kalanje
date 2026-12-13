@@ -99,20 +99,29 @@ grep -qi "x-content-type-options: nosniff" <<<"$h" && pass "nosniff" || fail "no
 if [[ "${TEST_EDGE:-}" == "1" ]]; then
   echo "→ Instance locale (réseau de l'école)"
   kill "${PIDS[2]}" 2>/dev/null || true; sleep 1
-  sed "s|^\tskip_install_trust|\tskip_install_trust\n\tstorage file_system $WORK/edge/caddy|; s|root \* /data/caddy/pki|root * $WORK/edge/caddy/pki|" \
+  # Certains runners d'intégration continue occupent déjà 80 ou 443 (proxy sortant) : ports de repli dans ce cas.
+  # Le Caddyfile de production n'est pas modifié ; seules les options globales http_port/https_port changent ici.
+  EH=80; ES=443
+  if command -v ss >/dev/null; then
+    ss -ltnH "sport = :443" | grep -q . && ES=19443
+    ss -ltnH "sport = :80" | grep -q . && EH=19080
+  fi
+  [[ "$ES$EH" == 44380 ]] || echo "  (ports occupés sur cette machine : HTTPS $ES, HTTP $EH)"
+  SP=""; [[ $ES == 443 ]] || SP=":$ES"; HP=""; [[ $EH == 80 ]] || HP=":$EH"
+  sed "s|^\tskip_install_trust|\tskip_install_trust\n\tstorage file_system $WORK/edge/caddy\n\thttp_port $EH\n\thttps_port $ES|; s|root \* /data/caddy/pki|root * $WORK/edge/caddy/pki|" \
     "$ROOT/infra/caddy/Caddyfile.edge" > "$WORK/Caddyfile.edge"
   EDGE_HOST=kalanje.ecole EDGE_IP=127.0.0.1 API_UPSTREAM="$API_HOSTPORT" WEB_UPSTREAM="127.0.0.1:$WEB_PORT" ADMIN_UPSTREAM="127.0.0.1:$ADMIN_PORT" \
     "$CADDY" run --adapter caddyfile --config "$WORK/Caddyfile.edge" > "$WORK/caddy-edge.log" 2>&1 & PIDS+=($!)
   # Démarrage de l'autorité de certification locale : attendre que le portail réponde (jusqu'à 30 s)
-  for _ in $(seq 1 60); do r=$(curl --noproxy '*' -sk --max-time 1 https://127.0.0.1/ 2>/dev/null || true); [[ "$r" == "PORTAIL" ]] && break; sleep 0.5; done
+  for _ in $(seq 1 60); do r=$(curl --noproxy '*' -sk --max-time 1 https://127.0.0.1$SP/ 2>/dev/null || true); [[ "$r" == "PORTAIL" ]] && break; sleep 0.5; done
   sleep 1
   e() { curl --noproxy '*' --max-time 10 "$@" 2>/dev/null || true; }
-  [[ "$(e -sk https://127.0.0.1/)" == "PORTAIL" ]] && pass "portail sur https://<IP>" || fail "portail local"
+  [[ "$(e -sk https://127.0.0.1$SP/)" == "PORTAIL" ]] && pass "portail sur https://<IP>" || fail "portail local"
   [[ "$(e -sk https://127.0.0.1:8443/)" == "CONSOLE" ]] && pass "console sur https://<IP>:8443" || fail "console locale"
-  e -s http://127.0.0.1/kalanje-racine.crt -o "$WORK/root.crt"
+  e -s http://127.0.0.1$HP/kalanje-racine.crt -o "$WORK/root.crt"
   openssl x509 -in "$WORK/root.crt" -noout >/dev/null 2>&1 && pass "certificat racine téléchargeable (http://<IP>/kalanje-racine.crt)" || fail "certificat racine"
-  [[ "$(e -s --cacert "$WORK/root.crt" https://127.0.0.1/ -o /dev/null -w '%{http_code}')" == "200" ]] && pass "HTTPS vérifié avec ce certificat" || fail "HTTPS non vérifiable"
-  [[ "$(e -s -o /dev/null -w '%{http_code}' http://127.0.0.1/eleves)" == "301" ]] && pass "HTTP redirigé vers HTTPS" || fail "redirection HTTP"
+  [[ "$(e -s --cacert "$WORK/root.crt" https://127.0.0.1$SP/ -o /dev/null -w '%{http_code}')" == "200" ]] && pass "HTTPS vérifié avec ce certificat" || fail "HTTPS non vérifiable"
+  [[ "$(e -s -o /dev/null -w '%{http_code}' http://127.0.0.1$HP/eleves)" == "301" ]] && pass "HTTP redirigé vers HTTPS" || fail "redirection HTTP"
 fi
 
 echo "→ Résultat : $ok réussi(s), $ko échec(s)"
