@@ -158,3 +158,29 @@ Restent à faire par une personne : parcours complet avec un lecteur d’écran 
 Dépendances : aucune vulnérabilité dans l’API, la console et le portail (`npm audit --omit=dev`) ; 3 alertes modérées dans
 l’outillage de construction d’Expo (`@expo/fingerprint`, `minimatch`), non embarqué dans l’application, à résorber avec la
 prochaine version d’Expo SDK.
+
+## Audit OWASP Top 10:2025 (décembre 2026)
+
+Revue des dix catégories sur l’API, la console, le portail, l’application mobile, la base de données, les conteneurs
+et la chaîne d’intégration. Chaque constat confirmé a été reproduit, corrigé, puis couvert par un test.
+
+| Catégorie | Gravité | Constat | Correction |
+|---|---|---|---|
+| A01 Contrôle d’accès | Moyenne | Une école pouvait rattacher à ses classes l’enseignant, la matière ou l’année d’une autre école (les clés étrangères ignorent la RLS) | Migration 0009 : 23 déclencheurs `assert_same_school` vérifient chaque référence saisie (classes, matières, notes, devoirs, frais, paiements, espace élève…) ; tentative journalisée `CROSS_TENANT_REFERENCE` |
+| A01 Contrôle d’accès (CWE-22) | Moyenne | Le port du modem SMS acceptait `/dev/../chemin` : un administrateur d’établissement pouvait faire écrire des commandes AT dans un fichier du serveur (volumes inscriptibles) | Liste fermée de noms de ports série, refus de `..`, cible réelle sous `/dev` et périphérique caractère obligatoire |
+| A06 Conception | Moyenne | Bombardement de SMS par « Mot de passe oublié » : la limite par compte se contournait en écrivant le numéro autrement (`+223 76-12…`) | Clé de limitation normalisée comme la recherche du compte, et au plus 3 codes par heure et par compte, en base |
+| A07 Authentification | Moyenne | Code de double authentification rejouable pendant sa fenêtre de 90 s | Dernier intervalle accepté mémorisé (`mfa_last_step`), mise à jour conditionnelle |
+| A07 Authentification | Faible | Un compte bloqué répondait « bloqué » (403) : l’existence du compte se devinait | Même réponse et même temps de calcul qu’un mot de passe faux |
+| A07 Authentification | Faible | Deux rafraîchissements simultanés avec le même jeton ouvraient deux sessions | Consommation atomique du jeton |
+| A10 Conditions exceptionnelles | Faible | Si la validation finale de la transaction échouait, l’API répondait quand même « succès » | Réponse 500 explicite ; traitements de fond (paiements) en erreur |
+| A08 Intégrité | Faible | Actions GitHub référencées par étiquettes modifiables, y compris la publication des images | Actions figées par empreinte de commit, mises à jour par Dependabot |
+
+Vérifié sans constat : chiffrement (bcrypt 12, AES-256-GCM, JWT HS256 avec émetteur, audience et type), injections
+(requêtes paramétrées, aucune commande système construite à partir de saisies), XSS (aucun `innerHTML`, CSP stricte),
+envois de fichiers (signatures binaires, SVG refusé), dépendances (`npm audit` : 0 vulnérabilité sur l’API, la console
+et le portail), conteneurs (utilisateur non privilégié, système de fichiers en lecture seule, capacités retirées),
+contrats d’API entre le serveur et les applications (aucun écart).
+
+Limites : revue statique et essais sur l’instance de développement ; en-têtes réellement servis, règles du pare-feu
+et alertes de supervision à vérifier sur le serveur de production ; test d’intrusion externe recommandé avant la mise
+en service.

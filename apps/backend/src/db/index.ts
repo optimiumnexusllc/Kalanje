@@ -38,7 +38,10 @@ export interface DbContext { userId: string; role: string; tenantIds: string[] }
  * Les appels imbriqués à `db.transaction()` deviennent des SAVEPOINT : le contexte reste actif jusqu'au bout.
  * La transaction reste ouverte jusqu'à l'appel de `finish(ok)` (validation ou annulation).
  */
-export function withContext(c: DbContext, fn: (finish: (ok: boolean) => Promise<void>) => void): Promise<void> {
+/**
+ * finish(ok) : valide (ok) ou annule la transaction ; renvoie true seulement si la validation a réellement abouti.
+ */
+export function withContext(c: DbContext, fn: (finish: (ok: boolean) => Promise<boolean>) => void): Promise<void> {
   return new Promise<void>((resolveSetup, rejectSetup) => {
     let started = false;
     appPool.connect().then((client) => {
@@ -46,14 +49,15 @@ export function withContext(c: DbContext, fn: (finish: (ok: boolean) => Promise<
       let settle!: (ok: boolean) => void;
       const decided = new Promise<boolean>((r) => { settle = r; });
       let done: Promise<void> = Promise.resolve();
-      const finish = async (ok: boolean) => { settle(ok); await done; };
+      let committed = false;
+      const finish = async (ok: boolean) => { settle(ok); await done; return ok && committed; };
       done = cdb.transaction(async (tx) => {
         await tx.execute(sql`SELECT set_config('app.user_id', ${c.userId}, true), set_config('app.role', ${c.role}, true), set_config('app.tenant_ids', ${c.tenantIds.join(',')}, true)`);
         started = true;
         ctx.run(tx as unknown as DB, () => fn(finish));
         resolveSetup();
         if (!(await decided)) tx.rollback();
-      }).catch((e) => {
+      }).then(() => { committed = true; }).catch((e) => {
         if (!started) rejectSetup(e);
         else if (!(e instanceof TransactionRollbackError)) console.error('[db] transaction', e);
       }).finally(() => client.release());

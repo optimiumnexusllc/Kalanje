@@ -41,7 +41,20 @@ export async function dbContext(req: Request, res: Response, next: NextFunction)
     await withContext({ userId: u.id, role: u.role, tenantIds: tenants }, (finish) => {
       const end = res.end.bind(res) as (...a: unknown[]) => Response;
       // Validation de la transaction AVANT l'émission de la réponse : un client qui relit immédiatement voit ses écritures.
-      res.end = ((...args: unknown[]) => { finish(res.statusCode < 400).finally(() => end(...args)); return res; }) as Response['end'];
+      res.end = ((...args: unknown[]) => {
+        const ok = res.statusCode < 400;
+        finish(ok).then((committed) => {
+          // Échec de la validation (conflit, contrainte différée…) : ne jamais annoncer un succès non enregistré.
+          if (ok && !committed && !res.headersSent) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.removeHeader('Content-Length');
+            return end(JSON.stringify({ error: 'L’enregistrement n’a pas pu être validé, réessayez' }));
+          }
+          return end(...args);
+        }, () => end(...args));
+        return res;
+      }) as Response['end'];
       res.on('close', () => { finish(false).catch(() => undefined); });
       next();
     });

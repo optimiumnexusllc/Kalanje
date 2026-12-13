@@ -11,7 +11,7 @@ lycées, écoles franco-arabes et médersas, centres de formation professionnell
 
 [![CI](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/ci.yml/badge.svg)](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/codeql.yml/badge.svg)](https://github.com/optimiumnexusllc/Kalanje/actions/workflows/codeql.yml)
-![Tests](https://img.shields.io/badge/tests-115%20réussis-047857)
+![Tests](https://img.shields.io/badge/tests-119%20réussis-047857)
 ![Mobile money](https://img.shields.io/badge/paiement-Orange%20Money%20·%20Moov%20·%20Wave-ff7900)
 ![Installation](https://img.shields.io/badge/installation-une%20commande-0f766e)
 ![Marque blanche](https://img.shields.io/badge/marque-blanche-3730a3)
@@ -390,7 +390,7 @@ Le Lycée L’Excellence dispose d’un **simulateur de paiement** (parcours com
 
 ```bash
 createdb -U kalanje kalanje_test && createdb -U kalanje kalanje_edge_test
-npm test   # 115 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, synchronisation sur deux bases, marque blanche,
+npm test   # 119 tests : parcours métier, RLS, MFA, jetons, fichiers, audit, synchronisation sur deux bases, marque blanche,
            # paiement en ligne (webhooks signés, falsification, idempotence), bulletins bilingues, modem GSM simulé (AT),
            # Telegram, WhatsApp, cascade, heures de silence, relais hors connexion, espace élève et son cloisonnement
 ```

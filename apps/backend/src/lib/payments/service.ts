@@ -16,7 +16,7 @@ type Online = typeof onlinePayments.$inferSelect;
 export function runAsSystem<T>(schoolId: string, fn: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     withContext({ userId: '', role: 'SUPER_ADMIN', tenantIds: [schoolId] }, (finish) => {
-      fn().then(async (v) => { await finish(true); resolve(v); }, async (e) => { await finish(false); reject(e); });
+      fn().then(async (v) => { if (await finish(true)) resolve(v); else reject(new Error('Validation de la transaction impossible')); }, async (e) => { await finish(false); reject(e); });
     }).catch(reject);
   });
 }

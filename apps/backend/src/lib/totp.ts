@@ -37,11 +37,20 @@ export function totp(secret: string, time = Date.now(), step = 30, digits = 6) {
   return code.padStart(digits, '0');
 }
 
-/** Accepte une dérive d'horloge de ±1 intervalle (30 s). */
-export function verifyTotp(secret: string, code: string, time = Date.now()) {
-  if (!/^\d{6}$/.test(code)) return false;
-  return [-1, 0, 1].some((w) => crypto.timingSafeEqual(Buffer.from(totp(secret, time + w * 30_000)), Buffer.from(code)));
+/**
+ * Intervalle (compteur RFC 6238) auquel correspond le code, avec une dérive d'horloge de ±1 intervalle (30 s) ;
+ * null si le code est faux. Sert à refuser le rejeu d'un code déjà utilisé.
+ */
+export function totpStep(secret: string, code: string, time = Date.now()): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
+  const base = Math.floor(time / 1000 / 30);
+  let hit: number | null = null;
+  for (const w of [-1, 0, 1]) if (crypto.timingSafeEqual(Buffer.from(totp(secret, time + w * 30_000)), Buffer.from(code))) hit = base + w;
+  return hit;
 }
+
+/** Accepte une dérive d'horloge de ±1 intervalle (30 s). */
+export const verifyTotp = (secret: string, code: string, time = Date.now()) => totpStep(secret, code, time) !== null;
 
 export const otpauthUrl = (secret: string, account: string, issuer = 'Kalanje') =>
   `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;

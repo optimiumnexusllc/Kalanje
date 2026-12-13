@@ -69,7 +69,9 @@ describe('Outils SMS', () => {
 
 describe('Modem GSM local', () => {
   it('se configure, se teste et envoie un SMS (alphabet GSM puis UCS-2)', async () => {
-    await request(app).put('/api/channels/SMS_MODEM').set(auth(dirA)).send({ config: { device: '../etc/passwd' } }).expect(400);
+    // Chemins hors des ports série : refusés (écriture de commandes AT dans un fichier ou un disque du serveur)
+    for (const bad of ['../etc/passwd', '/dev/../etc/passwd', '/dev/../app/package.json', '/dev/sda', '/dev/mem', '/dev/shm/x'])
+      await request(app).put('/api/channels/SMS_MODEM').set(auth(dirA)).send({ config: { device: bad } }).expect(400);
     const r = await request(app).put('/api/channels/SMS_MODEM').set(auth(dirA)).send({ config: { device, baud: '115200', pin: '1234' } }).expect(200);
     expect(r.body.config.pin).toBe('••••1234');
     const t = await request(app).post('/api/channels/SMS_MODEM/test').set(auth(dirA)).send({ to: '+22376000001' }).expect(200);

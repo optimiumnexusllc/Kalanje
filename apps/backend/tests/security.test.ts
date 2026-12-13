@@ -79,7 +79,8 @@ describe('Authentification renforcée', () => {
     const setup = await request(app).post('/api/auth/mfa/setup').set(auth(t));
     expect(setup.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
     expect((await request(app).post('/api/auth/mfa/enable').set(auth(t)).send({ code: '000000' })).status).toBe(400);
-    const en = await request(app).post('/api/auth/mfa/enable').set(auth(t)).send({ code: totp(setup.body.secret) });
+    const enableCode = totp(setup.body.secret);
+    const en = await request(app).post('/api/auth/mfa/enable').set(auth(t)).send({ code: enableCode });
     expect(en.status).toBe(200);
     // Les anciennes sessions sont révoquées à l'activation
     expect((await request(app).get('/api/classes').set(auth(t))).status).toBe(401);
@@ -87,11 +88,14 @@ describe('Authentification renforcée', () => {
     expect(step1.mfaRequired).toBe(true);
     expect(step1.accessToken).toBeUndefined();
     expect((await request(app).post('/api/auth/mfa/verify').send({ mfaToken: step1.mfaToken, code: '123456' })).status).toBe(401);
-    const step2 = await request(app).post('/api/auth/mfa/verify').send({ mfaToken: step1.mfaToken, code: totp(setup.body.secret) });
+    // Anti-rejeu : le code déjà utilisé à l'activation est refusé, le suivant est accepté
+    const replay = await request(app).post('/api/auth/mfa/verify').send({ mfaToken: step1.mfaToken, code: enableCode });
+    expect(replay.status).toBe(401);
+    const step2 = await request(app).post('/api/auth/mfa/verify').send({ mfaToken: step1.mfaToken, code: totp(setup.body.secret, Date.now() + 30_000) });
     expect(step2.body.accessToken).toBeTruthy();
     const [u] = await adminDb.select().from(schema.users).where(eq(schema.users.email, 'direction@lycee-excellence.ml'));
     expect(u.mfaSecret).toMatch(/^v1\./); // secret chiffré au repos
-    await adminDb.update(schema.users).set({ mfaEnabled: false, mfaSecret: null }).where(eq(schema.users.id, u.id));
+    await adminDb.update(schema.users).set({ mfaEnabled: false, mfaSecret: null, mfaLastStep: null, failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, u.id));
   });
 
   it('refuse les mots de passe faibles', async () => {

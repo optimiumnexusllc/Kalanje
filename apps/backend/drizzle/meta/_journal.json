@@ -64,6 +64,13 @@
       "when": 1797400000008,
       "tag": "0008_payments_channels_learning",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797400000009,
+      "tag": "0009_owasp_hardening",
+      "breakpoints": true
     }
   ]
 }

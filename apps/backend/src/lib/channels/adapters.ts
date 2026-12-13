@@ -104,6 +104,17 @@ function withPort<T>(device: string, fn: () => Promise<T>): Promise<T> {
   modemLocks.set(device, next.catch(() => undefined));
   return next;
 }
+/**
+ * Port série acceptable : noms de périphériques série connus uniquement (jamais « .. », ni un disque, ni un
+ * fichier ordinaire), puis, à l'ouverture, cible réelle sous /dev et périphérique caractère. Un administrateur
+ * d'établissement ne peut donc pas faire écrire des commandes AT dans un fichier du serveur.
+ */
+export const SERIAL_DEVICE = /^\/dev\/(kalanje-modem\d*|tty(USB|ACM|S|AMA|THS|mxc)\d{1,3}|serial\/by-(id|path)\/[\w:.+-]{1,200}|cu\.[\w.-]{1,100})$/;
+/** Pseudo-terminal du simulateur de modem : uniquement pendant les tests automatisés. */
+const TEST_PTY = /^\/dev\/pts\/\d{1,4}$/;
+export const isSerialDevicePath = (device: string) =>
+  !device.includes('..') && (SERIAL_DEVICE.test(device) || (process.env.NODE_ENV === 'test' && TEST_PTY.test(device)));
+
 class AtSession {
   private buf = '';
   private rs: tty.ReadStream;
@@ -115,8 +126,10 @@ class AtSession {
     this.rs.on('error', () => undefined);
   }
   static async open(device: string, baud: number) {
-    if (!/^\/dev\/[\w./-]+$/.test(device)) throw new ChannelError('Port série invalide');
+    if (!isSerialDevicePath(device)) throw new ChannelError('Port série invalide (ex. /dev/kalanje-modem, /dev/ttyUSB0)');
     if (!fs.existsSync(device)) throw new ChannelError(`Modem introuvable sur ${device} (branché ? transmis au conteneur ?)`);
+    const real = fs.realpathSync(device);
+    if (!real.startsWith('/dev/') || !fs.statSync(real).isCharacterDevice()) throw new ChannelError('Port série invalide : ce n’est pas un périphérique série');
     // Vitesse et mode brut (ignoré si le port ne le permet pas, ex. pseudo-terminal de test)
     await promisify(execFile)('stty', ['-F', device, String(baud), 'raw', '-echo', 'cs8', '-cstopb', '-parenb', 'clocal']).catch(() => undefined);
     const fd = fs.openSync(device, fs.constants.O_RDWR | fs.constants.O_NOCTTY | fs.constants.O_NONBLOCK);

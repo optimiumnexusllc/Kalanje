@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { adminDb, schema, type DB } from '../db/index.js';
 import { config } from '../config.js';
 import { parse } from '../lib/validate.js';
@@ -15,7 +15,7 @@ import { authenticate, me } from '../middleware/auth.js';
 import { sendEmail, sendSms } from '../lib/notify.js';
 import { audit } from '../lib/audit.js';
 import { decrypt, encrypt, safeEqual } from '../lib/crypto.js';
-import { generateSecret, otpauthUrl, verifyTotp } from '../lib/totp.js';
+import { generateSecret, otpauthUrl, totpStep, verifyTotp } from '../lib/totp.js';
 
 /*
  * Les routes d'authentification s'exécutent avant tout contexte utilisateur : elles utilisent la connexion
@@ -24,14 +24,15 @@ import { generateSecret, otpauthUrl, verifyTotp } from '../lib/totp.js';
 const { users, refreshTokens, passwordResets, schools } = schema;
 export const authRouter = Router();
 
+const normalizeIdentifier = (s: string) => (s.includes('@') ? s.trim().toLowerCase() : s.replace(/[\s.-]/g, ''));
+
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 10_000 : 30, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Trop de tentatives, réessayez dans quelques minutes' } });
 /** Limite par compte visé, en plus de la limite par adresse IP (attaques distribuées). */
 const perAccount = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 10_000 : 10, standardHeaders: true, legacyHeaders: false,
-  keyGenerator: (req) => `acct:${String((req.body as { identifier?: string })?.identifier ?? '').toLowerCase().replace(/\s/g, '')}`,
+  keyGenerator: (req) => `acct:${normalizeIdentifier(String((req.body as { identifier?: string })?.identifier ?? '').slice(0, 120)).toLowerCase()}`,
   message: { error: 'Trop de tentatives sur ce compte, réessayez dans 15 minutes' } });
 
-const normalizeIdentifier = (s: string) => (s.includes('@') ? s.trim().toLowerCase() : s.replace(/[\s.-]/g, ''));
 const findByIdentifier = async (identifier: string) => {
   const id = normalizeIdentifier(identifier);
   // Identifiant : e-mail, téléphone, ou nom d'utilisateur des comptes élèves (souvent le matricule)
@@ -80,12 +81,15 @@ async function completeLogin(u: User, req: Request) {
   return { ...(await issueTokens(fresh)), user: publicUser(fresh, await schoolOf(fresh)) };
 }
 
+const LOGIN_FAILED = 'Identifiant ou mot de passe incorrect. Après 5 échecs, le compte est bloqué 15 minutes.';
+
 authRouter.post('/login', limiter, perAccount, async (req, res) => {
   const body = parse(z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128) }), req.body);
   const u = await findByIdentifier(body.identifier);
-  if (!u) { await verifyPassword(body.password, DUMMY_HASH); throw unauthorized('Identifiant ou mot de passe incorrect'); }
-  if (u.lockedUntil && u.lockedUntil > new Date()) throw forbidden('Compte temporairement bloqué après plusieurs échecs. Réessayez dans 15 minutes.');
-  if (!(await verifyPassword(body.password, u.passwordHash))) { await registerFailure(u, req, 'password'); throw unauthorized('Identifiant ou mot de passe incorrect'); }
+  if (!u) { await verifyPassword(body.password, DUMMY_HASH); throw unauthorized(LOGIN_FAILED); }
+  // Compte bloqué : même réponse qu'un mot de passe faux, et même coût (l'existence du compte ne se devine pas).
+  if (u.lockedUntil && u.lockedUntil > new Date()) { await verifyPassword(body.password, DUMMY_HASH); throw unauthorized(LOGIN_FAILED); }
+  if (!(await verifyPassword(body.password, u.passwordHash))) { await registerFailure(u, req, 'password'); throw unauthorized(LOGIN_FAILED); }
   if (!u.isActive) throw forbidden('Compte désactivé. Contactez l’établissement.');
   if (u.mfaEnabled) return res.json({ mfaRequired: true, mfaToken: signMfaToken(u.id) });
   res.json(await completeLogin(u, req));
@@ -99,7 +103,12 @@ authRouter.post('/mfa/verify', limiter, async (req, res) => {
   const [u] = await adminDb.select().from(users).where(eq(users.id, userId));
   if (!u?.isActive || !u.mfaEnabled || !u.mfaSecret) throw unauthorized();
   if (u.lockedUntil && u.lockedUntil > new Date()) throw forbidden('Compte temporairement bloqué. Réessayez dans 15 minutes.');
-  if (!verifyTotp(decrypt(u.mfaSecret), body.code)) { await registerFailure(u, req, 'mfa'); throw unauthorized('Code incorrect'); }
+  const step = totpStep(decrypt(u.mfaSecret), body.code);
+  if (step === null) { await registerFailure(u, req, 'mfa'); throw unauthorized('Code incorrect'); }
+  // Un code déjà accepté (ou plus ancien) est refusé : mise à jour conditionnelle, sûre en cas de requêtes simultanées.
+  const [claimed] = await adminDb.update(users).set({ mfaLastStep: step })
+    .where(and(eq(users.id, u.id), or(isNull(users.mfaLastStep), lt(users.mfaLastStep, step)))).returning({ id: users.id });
+  if (!claimed) { await registerFailure(u, req, 'mfa-replay'); throw unauthorized('Code déjà utilisé : attendez le code suivant'); }
   res.json(await completeLogin(u, req));
 });
 
@@ -115,7 +124,10 @@ authRouter.post('/refresh', limiter, async (req, res) => {
   }
   const [u] = await adminDb.select().from(users).where(eq(users.id, row.userId));
   if (!u?.isActive) throw unauthorized('Compte désactivé');
-  await adminDb.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.id, row.id));
+  // Consommation atomique : deux requêtes simultanées avec le même jeton n'obtiennent pas chacune une session.
+  const [consumed] = await adminDb.update(refreshTokens).set({ revokedAt: new Date() })
+    .where(and(eq(refreshTokens.id, row.id), isNull(refreshTokens.revokedAt))).returning({ id: refreshTokens.id });
+  if (!consumed) throw unauthorized('Session expirée');
   res.json(await issueTokens(u));
 });
 
@@ -151,7 +163,9 @@ authRouter.post('/change-password', authenticate, limiter, async (req, res) => {
 authRouter.post('/forgot-password', limiter, perAccount, async (req, res) => {
   const { identifier } = parse(z.object({ identifier: z.string().min(3).max(120) }), req.body);
   const u = await findByIdentifier(identifier);
-  if (u?.isActive) {
+  const [recent] = u ? await adminDb.select({ n: count() }).from(passwordResets)
+    .where(and(eq(passwordResets.userId, u.id), gt(passwordResets.createdAt, new Date(Date.now() - 3600_000)))) : [{ n: 0 }];
+  if (u?.isActive && recent.n < 3) {
     const code = otpCode();
     await adminDb.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.userId, u.id), isNull(passwordResets.usedAt)));
     await adminDb.insert(passwordResets).values({ userId: u.id, codeHash: sha256(code), expiresAt: new Date(Date.now() + 15 * 60_000) });
@@ -209,8 +223,9 @@ authRouter.post('/mfa/enable', authenticate, limiter, async (req, res) => {
   const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/) }), req.body);
   const u = await currentUser(req);
   if (!u.mfaSecret) throw badRequest('Lancez d’abord la configuration');
-  if (!verifyTotp(decrypt(u.mfaSecret), code)) throw badRequest('Code incorrect : vérifiez l’heure du téléphone et réessayez');
-  await adminDb.update(users).set({ mfaEnabled: true }).where(eq(users.id, u.id));
+  const step = totpStep(decrypt(u.mfaSecret), code);
+  if (step === null) throw badRequest('Code incorrect : vérifiez l’heure du téléphone et réessayez');
+  await adminDb.update(users).set({ mfaEnabled: true, mfaLastStep: step }).where(eq(users.id, u.id));
   await revokeAllSessions(u.id);
   await audit(req, { action: 'MFA_ENABLE', entity: 'user', entityId: u.id, schoolId: u.schoolId });
   const [fresh] = await adminDb.select().from(users).where(eq(users.id, u.id));

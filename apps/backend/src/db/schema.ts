@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, date, pgEnum, bigserial, customType,
+  pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, date, pgEnum, bigserial, bigint, customType,
   uniqueIndex, index, real, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
@@ -105,6 +105,8 @@ export const users = pgTable('users', {
   mfaEnabled: boolean('mfa_enabled').notNull().default(false),
   /** Secret TOTP chiffré (AES-256-GCM). */
   mfaSecret: text('mfa_secret'),
+  /** Dernier intervalle TOTP accepté : un code ne sert qu'une fois (anti-rejeu). */
+  mfaLastStep: bigint('mfa_last_step', { mode: 'number' }),
   updatedAt: ts('updated_at').defaultNow().notNull(),
   notifyPrefs: jsonb('notify_prefs').$type<NotifyPrefs>().notNull().default({ push: true, sms: true, email: true }),
   locale: text('locale').notNull().default('fr'),

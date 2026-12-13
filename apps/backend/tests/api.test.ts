@@ -29,8 +29,10 @@ afterAll(async () => { await pool.end(); await adminPool.end(); });
 describe('Authentification', () => {
   it('refuse un mauvais mot de passe et bloque après 5 échecs', async () => {
     for (let i = 0; i < 5; i++) await request(app).post('/api/auth/login').send({ identifier: 'direction@cs-etoiles.ml', password: 'faux' });
+    // Bloqué : même le bon mot de passe est refusé, avec la réponse d'un mot de passe faux (audit OWASP A07)
     const r = await request(app).post('/api/auth/login').send({ identifier: 'direction@cs-etoiles.ml', password: 'Direction@2026' });
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(401);
+    expect(r.body.accessToken).toBeUndefined();
   });
   it('rafraîchit la session avec rotation du jeton', async () => {
     const l = await request(app).post('/api/auth/login').send({ identifier: '+22376123456', password: 'Parent@2026' });

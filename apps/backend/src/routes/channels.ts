@@ -8,7 +8,7 @@ import { ADMINS, me, requireRole } from '../middleware/auth.js';
 import { audit } from '../lib/audit.js';
 import { config } from '../config.js';
 import { decrypt, encrypt } from '../lib/crypto.js';
-import { ADAPTERS, ChannelError, channelCatalog, type ChannelKey } from '../lib/channels/adapters.js';
+import { ADAPTERS, ChannelError, channelCatalog, isSerialDevicePath, type ChannelKey } from '../lib/channels/adapters.js';
 import { clearPolicyCache, DEFAULT_POLICY, effectivePolicy, LOGICAL, newLinkCode, NOTIF_TYPES, SMS_TRANSPORTS, sendSmsVia, toCfg } from '../lib/channels/dispatch.js';
 import { smsBranding } from '../lib/branding.js';
 
@@ -109,7 +109,7 @@ channelsRouter.put('/:channel', async (req, res) => {
     if (v === '') delete cfg[f.key]; else cfg[f.key] = v.trim();
     if (f.type === 'url' && cfg[f.key]) { try { new URL(cfg[f.key]); } catch { throw badRequest(`${f.label} : URL invalide`); } }
   }
-  if (key === 'SMS_MODEM' && cfg.device && !/^\/dev\/[\w./-]+$/.test(cfg.device)) throw badRequest('Port série invalide (ex. /dev/kalanje-modem)');
+  if (key === 'SMS_MODEM' && cfg.device && !isSerialDevicePath(cfg.device)) throw badRequest('Port série invalide (ex. /dev/kalanje-modem, /dev/ttyUSB0)');
   const values = { enabled: b.enabled, configEnc: Object.keys(cfg).length ? encrypt(JSON.stringify(cfg)) : null, nodeId: b.nodeId ?? cur?.nodeId ?? null,
     settings: { ...(cur?.settings ?? {}), ...(b.settings ?? {}) }, updatedBy: me(req).id, updatedAt: new Date(), lastTestOk: null, lastTestMessage: null, lastTestAt: null };
   const [row] = cur

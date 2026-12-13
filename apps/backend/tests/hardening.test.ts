@@ -83,3 +83,49 @@ describe('Espace élève : copies hors délai', () => {
     expect(r.body.percent).toBe(0);
   });
 });
+
+describe('Audit OWASP 2025', () => {
+  it('A01 : refuse de rattacher l’enseignant, la matière ou l’année d’une autre école', async () => {
+    const q = (s: string, a: unknown[] = []) => adminPool.query(s, a).then((r) => r.rows);
+    const [a] = await q("SELECT id FROM schools WHERE slug LIKE '%excellence%'");
+    const [b] = await q("SELECT id FROM schools WHERE slug LIKE '%etoiles%'");
+    const [teacherB] = await q("SELECT id FROM users WHERE role = 'TEACHER' AND school_id = $1 LIMIT 1", [b.id]);
+    const [subjectB] = await q('SELECT id FROM subjects WHERE school_id = $1 LIMIT 1', [b.id]);
+    const [yearB] = await q('SELECT id FROM academic_years WHERE school_id = $1 LIMIT 1', [b.id]);
+    const [cs] = await q('SELECT cs.id, cs.class_id, cs.teacher_id FROM class_subjects cs WHERE cs.school_id = $1 LIMIT 1', [a.id]);
+    await request(app).patch(`/api/class-subjects/${cs.id}`).set(auth(dir)).send({ teacherId: teacherB.id }).expect(403);
+    await request(app).post(`/api/classes/${cs.class_id}/subjects`).set(auth(dir)).send({ subjectId: subjectB.id }).expect(403);
+    await request(app).post('/api/fees/items').set(auth(dir)).send({ label: 'Piège', amount: 1000, dueDate: '2027-01-15', yearId: yearB.id }).expect((r) => { expect([400, 403]).toContain(r.status); });
+    const [after] = await q('SELECT teacher_id FROM class_subjects WHERE id = $1', [cs.id]);
+    expect(after.teacher_id).toBe(cs.teacher_id);
+    // Même école : toujours possible
+    await request(app).patch(`/api/class-subjects/${cs.id}`).set(auth(dir)).send({ teacherId: cs.teacher_id }).expect(200);
+  });
+
+  it('A07 : un compte bloqué répond comme un mot de passe faux (pas d’énumération)', async () => {
+    const id = '+22370000001';
+    try {
+      for (let i = 0; i < 5; i++) await request(app).post('/api/auth/login').send({ identifier: id, password: 'mauvais-mdp-1' }).expect(401);
+      const locked = await request(app).post('/api/auth/login').send({ identifier: id, password: 'Prof@2026' });
+      const unknown = await request(app).post('/api/auth/login').send({ identifier: '+22379999999', password: 'Prof@2026' });
+      expect(locked.status).toBe(401);
+      expect(locked.body.error).toBe(unknown.body.error);
+    } finally { await adminPool.query('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE phone = $1', [id]); }
+  });
+
+  it('A07 : un jeton de rafraîchissement ne sert qu’une fois, même en requêtes simultanées', async () => {
+    const s = (await request(app).post('/api/auth/login').send({ identifier: '+22376123456', password: 'Parent@2026' })).body;
+    const rs = await Promise.all([1, 2, 3].map(() => request(app).post('/api/auth/refresh').send({ refreshToken: s.refreshToken })));
+    expect(rs.filter((r) => r.status === 200)).toHaveLength(1);
+  });
+
+  it('A06 : au plus 3 codes de réinitialisation par heure et par compte (pas de bombardement de SMS)', async () => {
+    const [u] = (await adminPool.query("SELECT id FROM users WHERE phone = '+22376123456'")).rows;
+    await adminPool.query('DELETE FROM password_resets WHERE user_id = $1', [u.id]);
+    for (const ident of ['+22376123456', '+223 76 12 34 56', '+223-76-12-34-56', '+223.76.12.34.56', '+22376123456'])
+      await request(app).post('/api/auth/forgot-password').send({ identifier: ident }).expect(200);
+    const n = (await adminPool.query('SELECT count(*)::int AS n FROM password_resets WHERE user_id = $1', [u.id])).rows[0].n;
+    expect(n).toBe(3);
+    await adminPool.query('DELETE FROM password_resets WHERE user_id = $1', [u.id]);
+  });
+});
