@@ -34,6 +34,28 @@ export type Theme = {
   assets: { logo: string | null; logoOnDark: string | null; icon: string | null };
 };
 
+const THEME_COLORS = ['primary', 'accent', 'background', 'surface', 'success', 'warning', 'danger'] as const;
+// Couleur hexadécimale à 6 chiffres. Accepte « #047857 » ; refuse « #fff », « red », « #04785 ».
+// https://regex101.com/?flavor=javascript&regex=%5E%23%5B0-9a-f%5D%7B6%7D%24&flags=gim&testString=%23047857%0A%23fff%0Ared%0A%2304785
+const HEX = /^#[0-9a-f]{6}$/i;
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+
+/**
+ * Thème reçu du serveur ou relu du téléphone : vérifié avant usage. Un thème tronqué (cache d'une ancienne
+ * version, réponse d'un proxy captif) laisserait sinon des couleurs indéfinies dans toute l'application.
+ */
+export function parseTheme(raw: string | null): Theme | null {
+  if (!raw) return null;
+  let t: unknown;
+  try { t = JSON.parse(raw); } catch { return null; }
+  if (!isRecord(t) || !isRecord(t.colors) || !isRecord(t.sidebar) || !isRecord(t.palette) || !isRecord(t.identity) || !isRecord(t.login) || !isRecord(t.assets)) return null;
+  const colors = t.colors;
+  if (!THEME_COLORS.every((k) => typeof colors[k] === 'string' && HEX.test(colors[k] as string))) return null;
+  if (typeof t.sidebar.background !== 'string' || typeof t.sidebar.foreground !== 'string' || typeof t.palette['50'] !== 'string') return null;
+  // Forme vérifiée champ par champ ci-dessus : la conversion ne fait que nommer le résultat.
+  return t as unknown as Theme;
+}
+
 /** Traduit un thème du serveur dans les couleurs de l'application (fonction pure, testable). */
 export function applyTheme(t: Theme | null) {
   Object.assign(C, DEFAULT_C);
@@ -71,7 +93,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   const show = useCallback((raw: string | null) => {
     if (raw === shown.current) return;
     shown.current = raw;
-    try { applyTheme(raw ? (JSON.parse(raw) as Theme) : null); } catch { applyTheme(null); }
+    applyTheme(parseTheme(raw));
     setState((s) => ({ rev: s.rev + 1, ready: true }));
   }, []);
 
@@ -80,6 +102,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
       const r = await fetch(`${BASE}/public/theme${sid ? `?school=${sid}` : ''}`);
       if (!r.ok) return;
       const raw = await r.text();
+      if (!parseTheme(raw)) return; // réponse inattendue (portail captif, proxy) : le thème en cache est conservé
       await AsyncStorage.setItem(key(sid), raw);
       if (sid === schoolRef.current) show(raw);
     } catch { /* hors connexion : on garde le thème en cache */ }

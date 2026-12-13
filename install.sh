@@ -38,7 +38,7 @@ HISTORY_FILE="$STATE_DIR/history.log"
 MODE=""; DIR="/opt/kalanje"; DIR_SET=0; REF=""; SOURCE=""; CHANNEL=""; AUTO_UPDATE=""; IN_PLACE=0; PREV_COMMIT=""
 DOMAIN=""; ACME_EMAIL=""; ADMIN_EMAIL=""; TLS="acme"
 CENTRAL=""; CODE=""; EDGE_IP=""; EDGE_HOST="kalanje.ecole"; MODEM=""
-IMAGES="auto"; IMAGES_SET=0; REGISTRY="ghcr.io/optimiumnexusllc"
+HTTP_PORT=""; HTTPS_PORT=""; IMAGES="auto"; IMAGES_SET=0; REGISTRY="ghcr.io/optimiumnexusllc"
 HARDEN=0; SSH_USER=""; SSH_PORT="22"
 YES=0; DRY_RUN=0; SKIP_DNS=0; NO_SYSTEMD=0
 SMS_URL=""; SMS_TOKEN=""; SMS_SENDER=""; SMS_SENDER_API_URL=""
@@ -59,6 +59,8 @@ Serveur central
   --email E             Adresse pour Let's Encrypt
   --admin E             E-mail du premier super-administrateur (mot de passe provisoire généré)
   --tls acme|internal   acme (défaut, Let's Encrypt) ou internal (préproduction, autorité locale)
+  --http-port N, --https-port N   Ports publics du serveur central (défaut 80 et 443 ; autres ports : derrière
+                        un autre proxy ou avec --tls internal, Let's Encrypt exigeant 80 et 443)
   --sms-url U --sms-token T --sms-sender S     Passerelle SMS (HTTP)
   --sms-sender-api U    API d'enregistrement des noms d'expéditeur du fournisseur (facultatif)
   --smtp-host H --smtp-port P --smtp-user U --smtp-pass P
@@ -124,7 +126,7 @@ parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --domain) DOMAIN="${2,,}"; shift ;; --email) ACME_EMAIL="$2"; shift ;; --admin) ADMIN_EMAIL="${2,,}"; shift ;;
-      --tls) TLS="$2"; TLS_SET=1; shift ;; --central) CENTRAL="${2%/}"; shift ;; --code) CODE="${2^^}"; shift ;;
+      --tls) TLS="$2"; TLS_SET=1; shift ;; --http-port) HTTP_PORT="$2"; shift ;; --https-port) HTTPS_PORT="$2"; shift ;; --central) CENTRAL="${2%/}"; shift ;; --code) CODE="${2^^}"; shift ;;
       --ip) EDGE_IP="$2"; shift ;; --modem) MODEM="$2"; shift ;; --host) EDGE_HOST="$2"; shift ;; --dir) DIR="$2"; DIR_SET=1; shift ;; --ref) REF="$2"; shift ;; --channel) CHANNEL="$2"; shift ;;
       --auto-update) AUTO_UPDATE=1 ;; --no-auto-update) AUTO_UPDATE=0 ;;
       --source) SOURCE="$2"; shift ;; --images) IMAGES="$2"; IMAGES_SET=1; shift ;; --registry) REGISTRY="$2"; shift ;;
@@ -252,7 +254,11 @@ preflight() {
   local parent; parent=$(dirname "$DIR"); mkdir -p "$parent" 2>/dev/null || true
   local free_gb; free_gb=$(df -Pk "$parent" | awk 'NR==2 {print int($4/1048576)}')
   (( free_gb >= 15 )) && ok "Disque libre : ${free_gb} Go" || warn "Disque libre : ${free_gb} Go (recommandé : 20 Go et plus)"
-  local ports=(80 443); [[ $MODE == edge ]] && ports+=(8443)
+  [[ -n "$HTTP_PORT" ]] || HTTP_PORT="$(get_env KALANJE_HTTP_PORT)"; HTTP_PORT="${HTTP_PORT:-80}"
+  [[ -n "$HTTPS_PORT" ]] || HTTPS_PORT="$(get_env KALANJE_HTTPS_PORT)"; HTTPS_PORT="${HTTPS_PORT:-443}"
+  [[ "$HTTP_PORT$HTTPS_PORT" =~ ^[0-9]+$ ]] && (( HTTP_PORT > 0 && HTTP_PORT < 65536 && HTTPS_PORT > 0 && HTTPS_PORT < 65536 )) || die "Ports invalides : --http-port / --https-port"
+  [[ $MODE == edge ]] && { HTTP_PORT=80; HTTPS_PORT=443; }
+  local ports=("$HTTP_PORT" "$HTTPS_PORT"); [[ $MODE == edge ]] && ports+=(8443)
   for p in "${ports[@]}"; do
     local used=""; command -v ss >/dev/null && used=$(ss -ltnpH "sport = :$p" 2>/dev/null || true)
     if [[ -n "$used" ]]; then
@@ -429,6 +435,8 @@ configure() {
   if [[ $MODE == central ]]; then
     ensure_secret ENCRYPTION_KEY gen_key
     set_env DOMAIN "$DOMAIN"; set_env ACME_EMAIL "$ACME_EMAIL"
+    set_env KALANJE_HTTP_PORT "$HTTP_PORT"; set_env KALANJE_HTTPS_PORT "$HTTPS_PORT"
+    [[ $HTTPS_PORT == 443 || $TLS == internal ]] || warn "Port HTTPS $HTTPS_PORT : Let's Encrypt ne pourra délivrer les certificats que si un proxy en amont relaie les ports 80 et 443"
     if [[ $TLS == internal ]]; then set_env KALANJE_TLS local_certs; set_env KALANJE_TLS_ARG ""; else set_env KALANJE_TLS email; set_env KALANJE_TLS_ARG "$ACME_EMAIL"; fi
     [[ -n "$(get_env MFA_REQUIRED_ROLES)" ]] || set_env MFA_REQUIRED_ROLES "SUPER_ADMIN,SCHOOL_ADMIN"
     if [[ -n "$SMS_URL" ]]; then set_env SMS_PROVIDER http; set_env SMS_HTTP_URL "$SMS_URL"; fi
@@ -636,7 +644,7 @@ smoke() {
   step "Tests de fumée"
   (( DRY_RUN )) && { info "[simulation] ops/smoke-test.sh"; return; }
   if [[ $MODE == central ]]; then
-    local extra=(); [[ $TLS == internal ]] && extra=(--insecure --resolve 127.0.0.1)
+    local extra=(--port "${HTTPS_PORT:-443}"); [[ $TLS == internal ]] && extra+=(--insecure --resolve 127.0.0.1)
     bash "$DIR/ops/smoke-test.sh" central "$DOMAIN" "${extra[@]}" || die "Tests de fumée en échec (voir ci-dessus)"
   else
     bash "$DIR/ops/smoke-test.sh" edge "$EDGE_IP" || die "Tests de fumée en échec (voir ci-dessus)"
@@ -648,9 +656,10 @@ summary() {
   printf '\n%s%s%s\n' "$G" "$line" "$N"
   printf '%s  Kalanjɛ est installé et opérationnel.%s\n\n' "$B" "$N"
   if [[ $MODE == central ]]; then
-    printf '  Console d’administration : https://admin.%s\n' "$DOMAIN"
-    printf '  Espace parents           : https://parents.%s   (et https://<établissement>.%s)\n' "$DOMAIN" "$DOMAIN"
-    printf '  API (mobile, instances)  : https://api.%s\n' "$DOMAIN"
+    local P=""; [[ "${HTTPS_PORT:-443}" == 443 ]] || P=":$HTTPS_PORT"
+    printf '  Console d’administration : https://admin.%s%s\n' "$DOMAIN" "$P"
+    printf '  Espace parents           : https://parents.%s%s   (et https://<établissement>.%s%s)\n' "$DOMAIN" "$P" "$DOMAIN" "$P"
+    printf '  API (mobile, instances)  : https://api.%s%s\n' "$DOMAIN" "$P"
     [[ -n "$CREDENTIALS" ]] && printf '  Identifiants initiaux    : %s\n' "$CREDENTIALS"
     printf '\n  Ensuite : connectez-vous, activez la double authentification, créez les établissements,\n  puis la marque (Personnalisation) et les instances locales (Synchronisation › Enrôler).\n'
   else

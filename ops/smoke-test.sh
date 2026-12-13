@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Tests de fumée après installation ou mise à jour.
-#   ops/smoke-test.sh central <domaine> [--insecure] [--resolve <IP>]
+#   ops/smoke-test.sh central <domaine> [--insecure] [--resolve <IP>] [--port <port HTTPS>]
 #   ops/smoke-test.sh edge <IP>
 set -uo pipefail
 MODE="${1:?central|edge}"; TARGET="${2:?domaine ou IP}"; shift 2
-INSECURE=0; RESOLVE=""
-while [[ $# -gt 0 ]]; do case "$1" in --insecure) INSECURE=1 ;; --resolve) RESOLVE="$2"; shift ;; esac; shift; done
+INSECURE=0; RESOLVE=""; PORT=443
+while [[ $# -gt 0 ]]; do case "$1" in --insecure) INSECURE=1 ;; --resolve) RESOLVE="$2"; shift ;; --port) PORT="$2"; shift ;; esac; shift; done
 ok=0; ko=0
 pass() { printf '  ✔ %s\n' "$1"; ok=$((ok + 1)); }
 fail() { printf '  ✘ %s\n' "$1"; ko=$((ko + 1)); }
@@ -14,8 +14,9 @@ req() { # req <hôte> <chemin> [options curl]
   local host="$1" path="$2"; shift 2
   local opts=(--noproxy '*' -sS --max-time 20 --retry 3 --retry-delay 2 --retry-all-errors)
   (( INSECURE )) && opts+=(-k)
-  [[ -n "$RESOLVE" ]] && opts+=(--resolve "$host:443:$RESOLVE")
-  curl "${opts[@]}" "$@" "https://$host$path" 2>/dev/null
+  [[ -n "$RESOLVE" ]] && opts+=(--resolve "$host:$PORT:$RESOLVE")
+  local hp="$host"; [[ "$PORT" == 443 ]] || hp="$host:$PORT"
+  curl "${opts[@]}" "$@" "https://$hp$path" 2>/dev/null
 }
 
 if [[ "$MODE" == central ]]; then
@@ -29,7 +30,7 @@ if [[ "$MODE" == central ]]; then
   grep -qi 'content-security-policy' <<<"$h" && pass "CSP" || fail "CSP absente"
   [[ "$(req "admin.$D" /api/students -o /dev/null -w '%{http_code}')" == "401" ]] && pass "API protégée (401 sans jeton)" || fail "API non protégée"
   if (( ! INSECURE )); then
-    exp=$(echo | openssl s_client -servername "admin.$D" -connect "admin.$D:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+    exp=$(echo | openssl s_client -servername "admin.$D" -connect "admin.$D:$PORT" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
     [[ -n "$exp" ]] && pass "Certificat HTTPS valide jusqu'au $exp" || fail "Certificat HTTPS illisible"
   fi
 else
