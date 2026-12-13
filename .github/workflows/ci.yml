@@ -114,7 +114,12 @@ jobs:
           sudo git config --global --add safe.directory '*'
           git checkout -B main && git tag -f v9.9.0
       - name: ① Installation « curl | bash » (clone git, canal stable)
-        run: cat install.sh | sudo env KALANJE_REPO_URL="file://$SRC" bash -s -- $ARGS
+        run: |
+          # Certains serveurs GitHub occupent déjà le port 443 (proxy sortant du runner) : on utilise alors un autre port,
+          # ce qui éprouve aussi l'option --https-port.
+          PORTS=""; if sudo ss -ltnH "sport = :443" | grep -q .; then PORTS="--https-port 9443"; echo "Port 443 occupé par le runner : --https-port 9443"; fi
+          if sudo ss -ltnH "sport = :80" | grep -q .; then PORTS="$PORTS --http-port 9080"; fi
+          cat install.sh | sudo env KALANJE_REPO_URL="file://$SRC" bash -s -- $ARGS $PORTS
       - name: Vérifications d'exploitation
         run: |
           [ "$(sudo git -C /opt/kalanje describe --tags)" = "v9.9.0" ] && echo "Version installée : v9.9.0 ✔"
