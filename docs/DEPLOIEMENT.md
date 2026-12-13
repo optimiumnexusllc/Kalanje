@@ -128,6 +128,7 @@ L’assistant pose les questions : type d’installation, domaine, e-mails, cert
 | `central` / `edge` | Serveur central ou instance locale |
 | `--domain`, `--email`, `--admin` | Domaine, e-mail Let’s Encrypt, e-mail du premier super-administrateur |
 | `--tls acme\|internal` | Let’s Encrypt (défaut) ou autorité interne (préproduction sans domaine public) |
+| `--http-port N` / `--https-port N` | Ports publics du serveur central (défaut 80 et 443). Autres ports : derrière un autre proxy ou avec `--tls internal`, Let’s Encrypt exigeant 80 et 443 |
 | `--channel stable\|main` | **stable** (défaut) : dernière version publiée `vX.Y.Z` ; **main** : développement |
 | `--ref R` | Version précise : étiquette, branche ou commit (prioritaire sur le canal) |
 | `--auto-update` / `--no-auto-update` | Mises à jour automatiques hebdomadaires. Défaut : activées sur une instance locale, désactivées sur le central |

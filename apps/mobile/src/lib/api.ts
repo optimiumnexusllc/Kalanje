@@ -70,8 +70,11 @@ const offlineListeners = new Set<(v: boolean) => void>();
 export const onOffline = (fn: (v: boolean) => void) => { offlineListeners.add(fn); return () => { offlineListeners.delete(fn); }; };
 const setOffline = (v: boolean) => { if (v !== isOffline) { isOffline = v; offlineListeners.forEach((l) => l(v)); } };
 
+const APP_VERSION = Constants.expoConfig?.version ?? '0';
+
 export async function cachedGet<T>(path: string): Promise<T> {
-  const key = `cache:${session?.user.id}:${path}`;
+  // Version de l'application dans la clé : après une mise à jour, aucune donnée au format d'une ancienne version n'est relue.
+  const key = `cache:${APP_VERSION}:${session?.user.id}:${path}`;
   try {
     const data = await request<T>('GET', path);
     setOffline(false);
@@ -82,7 +85,13 @@ export async function cachedGet<T>(path: string): Promise<T> {
     const raw = await AsyncStorage.getItem(key);
     if (!raw) throw new ApiError(0, 'Pas de connexion Internet et aucune donnée enregistrée sur le téléphone.');
     setOffline(true);
-    return JSON.parse(raw) as T;
+    try {
+      // Données écrites par cette même version de l'application (clé versionnée) : la forme est celle de la réponse du serveur.
+      return JSON.parse(raw) as T;
+    } catch {
+      AsyncStorage.removeItem(key).catch(() => undefined);
+      throw new ApiError(0, 'Pas de connexion Internet et les données enregistrées sont illisibles.');
+    }
   }
 }
 export async function clearCache() {
