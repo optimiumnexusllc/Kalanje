@@ -17,7 +17,7 @@ export default function Thread() {
   const list = useRef<FlatList<Message>>(null);
   const q = useQuery({ queryKey: ['thread', id], queryFn: () => api.get<{ conversation: { subject: string }; messages: Message[] }>(`/conversations/${id}/messages`), refetchInterval: 15_000 });
   const send = useMutation({ mutationFn: () => api.post(`/conversations/${id}/messages`, { body }), onSuccess: () => { setBody(''); qc.invalidateQueries({ queryKey: ['thread', id] }); } });
-  useEffect(() => { qc.invalidateQueries({ queryKey: ['conversations'] }); setTimeout(() => list.current?.scrollToEnd(), 100); }, [q.data?.messages.length, qc]);
+  useEffect(() => { qc.invalidateQueries({ queryKey: ['conversations'] }); const t = setTimeout(() => list.current?.scrollToEnd(), 100); return () => clearTimeout(t); }, [q.data?.messages.length, qc]);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <Stack.Screen options={{ title: q.data?.conversation.subject ?? 'Conversation' }} />

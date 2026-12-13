@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { useChildren } from '../lib/children';
 import { fmtDateTime } from '../lib/format';
 import type { Notification } from '../lib/types';
-import { C, Card, Empty, Loader, Screen, T } from '../components/ui';
+import { C, Card, Empty, ListScreen, Loader, T } from '../components/ui';
 import { useBrand } from '../lib/brand';
 
 const ICON: Record<string, string> = { GRADE: '📝', HOMEWORK: '📚', RESOURCE: '📄', ATTENDANCE: '⏰', ANNOUNCEMENT: '📢', MESSAGE: '💬', PAYMENT: '💳' };
@@ -23,22 +23,23 @@ export default function Notifications() {
     if (n.studentId) select(n.studentId);
     if (LINK[n.type]) router.push(LINK[n.type] as never);
   };
+  const renderItem = (n: Notification) => {
+    const child = children.find((c) => c.id === n.studentId);
+    return (
+      <Card onPress={() => open(n)} style={{ flexDirection: 'row', gap: 10, ...(n.readAt ? {} : { backgroundColor: C.brand50, borderColor: C.highlightBorder }) }}>
+        <T size={20}>{ICON[n.type] ?? '🔔'}</T>
+        <View style={{ flex: 1 }}>
+          <T bold={!n.readAt}>{n.title}</T>
+          <T muted>{n.body}</T>
+          <T size={11} style={{ color: C.muted, marginTop: 2 }}>{fmtDateTime(n.createdAt)}{child ? ` · ${child.firstName}` : ''}</T>
+        </View>
+      </Card>
+    );
+  };
   return (
-    <Screen switcher={false} onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
-      {!!q.data?.unread && <Pressable accessibilityRole="button" hitSlop={10} style={{ minHeight: 32, justifyContent: 'center' }} onPress={() => readAll.mutate()}><T bold style={{ color: C.brand600, textAlign: 'right' }}>Tout marquer comme lu</T></Pressable>}
-      {q.isLoading ? <Loader /> : !q.data?.items.length ? <Empty text="Aucune notification." icon="notifications-outline" /> : q.data.items.map((n) => {
-        const child = children.find((c) => c.id === n.studentId);
-        return (
-          <Card key={n.id} onPress={() => open(n)} style={{ flexDirection: 'row', gap: 10, ...(n.readAt ? {} : { backgroundColor: C.brand50, borderColor: C.highlightBorder }) }}>
-            <T size={20}>{ICON[n.type] ?? '🔔'}</T>
-            <View style={{ flex: 1 }}>
-              <T bold={!n.readAt}>{n.title}</T>
-              <T muted>{n.body}</T>
-              <T size={11} style={{ color: C.muted, marginTop: 2 }}>{fmtDateTime(n.createdAt)}{child ? ` · ${child.firstName}` : ''}</T>
-            </View>
-          </Card>
-        );
-      })}
-    </Screen>
+    <ListScreen switcher={false} onRefresh={() => q.refetch()} refreshing={q.isRefetching}
+      data={q.data?.items ?? []} keyExtractor={(n) => n.id} renderItem={renderItem}
+      header={q.data?.unread ? <Pressable accessibilityRole="button" hitSlop={10} style={{ minHeight: 32, justifyContent: 'center' }} onPress={() => readAll.mutate()}><T bold style={{ color: C.brand600, textAlign: 'right' }}>Tout marquer comme lu</T></Pressable> : null}
+      empty={q.isLoading ? <Loader /> : <Empty text="Aucune notification." icon="notifications-outline" />} />
   );
 }

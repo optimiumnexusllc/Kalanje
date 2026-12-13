@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useChildren } from '../lib/children';
 import { onOffline, isOffline } from '../lib/api';
@@ -40,6 +40,27 @@ export function Screen({ children, onRefresh, refreshing = false, switcher = tru
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.brand} /> : undefined}>
         {children}
       </ScrollView>
+    </View>
+  );
+}
+
+/**
+ * Écran à liste longue ou de taille inconnue : FlatList virtualisée (rendu par lots), mêmes marges,
+ * bandeau hors connexion et tirer-pour-actualiser que Screen.
+ */
+export function ListScreen<I>({ data, renderItem, keyExtractor, header, empty, onRefresh, refreshing = false, switcher = true }: {
+  data: readonly I[]; renderItem: (item: I) => ReactElement; keyExtractor: (item: I) => string; header?: ReactElement | null; empty?: ReactElement | null;
+  onRefresh?: () => void; refreshing?: boolean; switcher?: boolean;
+}) {
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <OfflineBanner />
+      {switcher && <ChildSwitcher />}
+      <FlatList data={data} keyExtractor={keyExtractor} renderItem={({ item }) => renderItem(item)}
+        ListHeaderComponent={header ?? undefined} ListEmptyComponent={empty ?? undefined}
+        contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 12 }}
+        initialNumToRender={10} maxToRenderPerBatch={10} windowSize={7}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.brand} /> : undefined} />
     </View>
   );
 }
