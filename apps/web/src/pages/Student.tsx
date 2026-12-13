@@ -63,6 +63,7 @@ export function StudentLayout() {
   return (
     <MeCtx.Provider value={me.data}>
       <div className="flex min-h-full flex-col pb-20 md:pb-0">
+        <a href="#contenu" className="sr-only z-[70] rounded-lg bg-white px-4 py-2 font-medium text-brand-800 shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Aller au contenu</a>
         <header className="sticky top-0 z-30 bg-sidebar text-sidebar-fg shadow">
           <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
             <NavLink to="/" className="flex min-w-0 items-center gap-2"><BrandMark onDark={brand.sidebar.foreground === '#ffffff'} /><span className="truncate text-lg font-semibold font-heading">{me.data.space.label.space}</span></NavLink>
@@ -78,7 +79,7 @@ export function StudentLayout() {
           </div>
           {offline && <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1 text-xs font-medium text-amber-950"><WifiOff className="size-3.5" />Hors connexion</div>}
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 animate-page"><Outlet /></main>
+        <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 animate-page outline-none"><Outlet /></main>
         <nav style={{ gridTemplateColumns: `repeat(${mobile.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
           {mobile.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? 'font-semibold text-brand-700' : 'text-slate-500'}`}><t.icon className="size-5" />{t.short ?? t.label}</NavLink>)}
         </nav>
@@ -127,20 +128,20 @@ export function StudentHome() {
                   <li key={t.id}><Link to={`/exercices/${t.id}`} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-brand-300 hover:bg-brand-50/40">
                     <span className="grid size-10 place-items-center rounded-xl text-white" style={{ background: t.subject?.color ?? '#64748b' }}><PlayCircle className="size-5" /></span>
                     <span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.title}</span><span className="flex flex-wrap gap-x-2 text-xs text-slate-500"><SubjectDot s={t.subject} />{KIND[t.kind]}{t.closesAt && <span className="text-amber-700">· avant le {fmtDate(t.closesAt, { day: 'numeric', month: 'short' })}</span>}</span></span>
-                    <ChevronRight className="size-4 text-slate-400" /></Link></li>))}</ul>)}
+                    <ChevronRight className="size-4 text-slate-500" /></Link></li>))}</ul>)}
             </section>
             {!!d.data.recent.length && <section className="card p-5">
               <h2 className="mb-3 font-semibold">Mes derniers résultats</h2>
               <ul className="divide-y divide-slate-100">{d.data.recent.map((r, i) => (
                 <li key={i} className="flex items-center gap-3 py-2.5"><Ring value={r.percent ?? 0} size={42} stroke={5} color={(r.percent ?? 0) >= 50 ? '#059669' : '#dc2626'}><span className="text-[11px] font-bold">{r.percent}%</span></Ring>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{r.title}</span><SubjectDot s={r.subject} /></span><span className="text-xs text-slate-400">{fmtDate(r.at, { day: 'numeric', month: 'short' })}</span></li>))}</ul>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{r.title}</span><SubjectDot s={r.subject} /></span><span className="text-xs text-slate-500">{fmtDate(r.at, { day: 'numeric', month: 'short' })}</span></li>))}</ul>
             </section>}
           </div>
           <div className="min-w-0 space-y-5">
             {me.space.features.timetable && <section className="card p-5">
               <h2 className="mb-3 font-semibold">Aujourd’hui</h2>
               {!d.data.today.length ? <p className="text-sm text-slate-500">Pas de cours aujourd’hui.</p> : <ol className="space-y-2">{d.data.today.map((t) => (
-                <li key={t.id} className="flex items-center gap-3"><span className="w-14 text-xs tabular-nums text-slate-500">{t.startTime.slice(0, 5)}</span><span className="h-8 w-1 rounded-full" style={{ background: t.color }} /><span className="text-sm font-medium">{t.subjectName}</span>{t.room && <span className="ml-auto text-xs text-slate-400">{t.room}</span>}</li>))}</ol>}
+                <li key={t.id} className="flex items-center gap-3"><span className="w-14 text-xs tabular-nums text-slate-500">{t.startTime.slice(0, 5)}</span><span className="h-8 w-1 rounded-full" style={{ background: t.color }} /><span className="text-sm font-medium">{t.subjectName}</span>{t.room && <span className="ml-auto text-xs text-slate-500">{t.room}</span>}</li>))}</ol>}
             </section>}
             {me.space.features.homework && !!d.data.homework.length && <section className="card p-5">
               <h2 className="mb-3 font-semibold">Devoirs à rendre</h2>
@@ -148,7 +149,7 @@ export function StudentHome() {
                 <li key={h.id} className="flex items-start gap-3 text-sm"><span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: h.color }} /><span className="min-w-0 flex-1"><span className="block font-medium">{h.title}</span><span className="text-xs text-slate-500">{h.subjectName} · pour le {fmtDate(h.dueDate, { weekday: 'short', day: 'numeric', month: 'short' })}</span></span></li>))}</ul>
             </section>}
             {lb.data && !!lb.data.length && <section className="card p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-semibold"><Trophy className="size-4 text-amber-500" />Classement de la classe <span className="text-xs font-normal text-slate-400">· 30 jours</span></h2>
+              <h2 className="mb-3 flex items-center gap-2 font-semibold"><Trophy className="size-4 text-amber-500" />Classement de la classe <span className="text-xs font-normal text-slate-500">· 30 jours</span></h2>
               <ol className="space-y-1.5">{lb.data.map((r) => (
                 <li key={r.rank} className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm ${r.me ? 'bg-brand-50 font-semibold text-brand-800' : ''}`}><span className={`grid size-6 place-items-center rounded-full text-xs font-bold ${r.rank <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{r.rank}</span><span className="flex-1">{r.name}{r.me && ' (toi)'}</span><span className="tabular-nums text-slate-500">{r.points} pts</span></li>))}</ol>
             </section>}
@@ -224,21 +225,21 @@ export function StudentCourse() {
           <ol>{lessons.map((x, i) => (
             <li key={x.id}><button onClick={() => setIdx(i)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${i === cur ? 'bg-brand-50 font-semibold text-brand-800' : 'hover:bg-slate-50'}`}>
               <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs ${x.done ? 'bg-emerald-500 text-white' : i === cur ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'}`}>{x.done ? <Check className="size-3.5" /> : i + 1}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate">{x.title}</span>{x.durationMin && <span className="text-xs font-normal text-slate-400">{x.durationMin} min</span>}</span></button></li>))}</ol>
-          {!!q.data.quizzes.length && <div className="mt-2 border-t border-slate-100 p-2"><div className="mb-1 px-1 text-xs font-semibold uppercase text-slate-400">Exercices du chapitre</div>
+              <span className="min-w-0 flex-1"><span className="block truncate">{x.title}</span>{x.durationMin && <span className="text-xs font-normal text-slate-500">{x.durationMin} min</span>}</span></button></li>))}</ol>
+          {!!q.data.quizzes.length && <div className="mt-2 border-t border-slate-100 p-2"><div className="mb-1 px-1 text-xs font-semibold uppercase text-slate-500">Exercices du chapitre</div>
             {q.data.quizzes.map((z) => <Link key={z.id} to={`/exercices/${z.id}`} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-brand-700 hover:bg-brand-50"><PlayCircle className="size-4" />{z.title}</Link>)}</div>}
         </aside>
         {l ? <article className="card p-6">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Leçon {cur + 1} sur {lessons.length}</div>
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Leçon {cur + 1} sur {lessons.length}</div>
           <h2 className="mt-1 text-2xl font-bold text-slate-900 font-heading">{l.title}</h2>
           {l.videoUrl && <a href={l.videoUrl} target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-3 rounded-xl bg-slate-900 p-4 text-white hover:bg-slate-800"><Video className="size-8 text-red-400" /><span><span className="block font-semibold">Regarder la vidéo de la leçon</span><span className="text-xs text-white/70">S’ouvre dans un nouvel onglet</span></span></a>}
           <div className="mt-2"><Markdown source={l.content} /></div>
-          {!!l.attachments.length && <div className="mt-5 space-y-2">{l.attachments.map((a) => <button key={a.id} onClick={() => openFile(`/files/${a.id}`).catch((e) => toast('error', e.message))} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left text-sm hover:bg-slate-50"><Download className="size-4 text-brand-600" /><span className="flex-1 truncate">{a.filename}</span><span className="text-xs text-slate-400">{fmtSize(a.size)}</span></button>)}</div>}
+          {!!l.attachments.length && <div className="mt-5 space-y-2">{l.attachments.map((a) => <button key={a.id} onClick={() => openFile(`/files/${a.id}`).catch((e) => toast('error', e.message))} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left text-sm hover:bg-slate-50"><Download className="size-4 text-brand-600" /><span className="flex-1 truncate">{a.filename}</span><span className="text-xs text-slate-500">{fmtSize(a.size)}</span></button>)}</div>}
           {!!l.quizzes.length && <div className="mt-5 rounded-xl bg-amber-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-amber-900"><Lightbulb className="size-4" />Vérifie ce que tu as compris</div>
             <div className="mt-2 flex flex-wrap gap-2">{l.quizzes.map((z) => <Link key={z.id} to={`/exercices/${z.id}`} className="btn-secondary py-1.5 text-sm">{z.title}</Link>)}</div></div>}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
             <button className="btn-ghost" disabled={cur === 0} onClick={() => { setIdx(cur - 1); window.scrollTo(0, 0); }}><ArrowLeft className="size-4" />Précédente</button>
-            {l.done ? <button className="btn-secondary" onClick={() => done.mutate(false)}><CheckCircle2 className="size-4 text-emerald-600" />Leçon terminée</button>
+            {l.done ? <button className="btn-secondary" onClick={() => done.mutate(false)}><CheckCircle2 className="size-4 text-emerald-700" />Leçon terminée</button>
               : <button className="btn-primary" disabled={done.isPending} onClick={() => done.mutate(true)}><Check className="size-4" />J’ai terminé cette leçon</button>}
             <button className="btn-ghost" disabled={cur >= lessons.length - 1} onClick={() => { setIdx(cur + 1); window.scrollTo(0, 0); }}>Suivante<ArrowRight className="size-4" /></button>
           </div>
@@ -278,7 +279,7 @@ export function StudentQuizzes() {
                   {x.maxAttempts > 0 && <span>{x.attemptsUsed}/{x.maxAttempts} tentative{x.maxAttempts > 1 ? 's' : ''}</span>}
                 </div>
                 {x.inProgress && <div className="mt-1 text-xs font-medium text-amber-700">En cours — reprendre</div>}
-                {!x.open && x.reason && <div className="mt-1 text-xs text-slate-400">{x.reason}</div>}
+                {!x.open && x.reason && <div className="mt-1 text-xs text-slate-500">{x.reason}</div>}
               </div>
             </Link>))}
         </div>
@@ -358,22 +359,22 @@ function QuizPlayer({ a, onDone }: { a: Attempt; onDone: (r: Review) => void }) 
       </div>
       <div className="mb-5 flex gap-1">{a.questions.map((x, j) => <button key={x.id} onClick={() => setI(j)} aria-label={`Question ${j + 1}`} className={`h-1.5 flex-1 rounded-full transition ${j === i ? 'bg-brand-600' : answers[x.id] !== undefined ? 'bg-brand-300' : 'bg-slate-200'}`} />)}</div>
       <div key={q.id} className="card animate-in p-6">
-        <div className="mb-1 flex items-center justify-between text-xs text-slate-400"><span>{{ SINGLE: 'Une seule réponse', MULTIPLE: 'Plusieurs réponses possibles', TRUE_FALSE: 'Vrai ou faux', NUMERIC: 'Réponse numérique', SHORT_TEXT: 'Réponse courte' }[q.type]}</span><span>{q.points} pt{q.points > 1 ? 's' : ''}</span></div>
+        <div className="mb-1 flex items-center justify-between text-xs text-slate-500"><span>{{ SINGLE: 'Une seule réponse', MULTIPLE: 'Plusieurs réponses possibles', TRUE_FALSE: 'Vrai ou faux', NUMERIC: 'Réponse numérique', SHORT_TEXT: 'Réponse courte' }[q.type]}</span><span>{q.points} pt{q.points > 1 ? 's' : ''}</span></div>
         <div className="text-lg font-semibold leading-snug text-slate-900"><Markdown source={q.prompt} /></div>
         <div className="mt-4 space-y-2">
           {(q.type === 'SINGLE' || q.type === 'TRUE_FALSE') && (q.type === 'TRUE_FALSE' ? ['Vrai', 'Faux'] : q.choices).map((c, k) => {
             const val = q.type === 'TRUE_FALSE' ? k === 0 : k;
             const on = v === val;
-            return <button key={k} onClick={() => set(q.id, val)} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left transition ${on ? 'border-brand-500 bg-brand-50' : 'border-slate-200 hover:border-slate-300'}`}>
+            return <button key={k} aria-pressed={on} onClick={() => set(q.id, val)} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left transition ${on ? 'border-brand-500 bg-brand-50' : 'border-slate-200 hover:border-slate-300'}`}>
               <span className={`grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold ${on ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{q.type === 'TRUE_FALSE' ? (k === 0 ? 'V' : 'F') : String.fromCharCode(65 + k)}</span><span>{c}</span></button>;
           })}
           {q.type === 'MULTIPLE' && q.choices.map((c, k) => {
             const arr = (Array.isArray(v) ? v : []) as number[];
             const on = arr.includes(k);
-            return <button key={k} onClick={() => set(q.id, on ? arr.filter((x) => x !== k) : [...arr, k])} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left transition ${on ? 'border-brand-500 bg-brand-50' : 'border-slate-200 hover:border-slate-300'}`}>
+            return <button key={k} role="checkbox" aria-checked={on} onClick={() => set(q.id, on ? arr.filter((x) => x !== k) : [...arr, k])} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left transition ${on ? 'border-brand-500 bg-brand-50' : 'border-slate-200 hover:border-slate-300'}`}>
               <span className={`grid size-6 shrink-0 place-items-center rounded-md border-2 ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'}`}>{on && <Check className="size-4" />}</span><span>{c}</span></button>;
           })}
-          {(q.type === 'NUMERIC' || q.type === 'SHORT_TEXT') && <input autoFocus className="input py-3 text-lg" inputMode={q.type === 'NUMERIC' ? 'decimal' : 'text'} placeholder={q.type === 'NUMERIC' ? 'Ta réponse (ex. 12,5)' : 'Ta réponse'} value={String(v ?? '')} onChange={(e) => set(q.id, e.target.value)} />}
+          {(q.type === 'NUMERIC' || q.type === 'SHORT_TEXT') && <input aria-label="Ta réponse" autoFocus className="input py-3 text-lg" inputMode={q.type === 'NUMERIC' ? 'decimal' : 'text'} placeholder={q.type === 'NUMERIC' ? 'Ta réponse (ex. 12,5)' : 'Ta réponse'} value={String(v ?? '')} onChange={(e) => set(q.id, e.target.value)} />}
         </div>
       </div>
       <div className="mt-5 flex items-center justify-between gap-3">
@@ -420,9 +421,9 @@ function QuizResult({ r, onRetry }: { r: Review; onRetry?: () => void }) {
       <ol className="mt-4 space-y-3">{r.questions.map((q, k) => (
         <li key={q.id} className={`card border-l-4 p-4 ${q.correct ? 'border-l-emerald-500' : q.earned > 0 ? 'border-l-amber-500' : 'border-l-red-500'}`}>
           <div className="flex items-start gap-3">
-            {q.correct ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" /> : <CircleX className={`mt-0.5 size-5 shrink-0 ${q.earned > 0 ? 'text-amber-500' : 'text-red-500'}`} />}
+            {q.correct ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-700" /> : <CircleX className={`mt-0.5 size-5 shrink-0 ${q.earned > 0 ? 'text-amber-500' : 'text-red-600'}`} />}
             <div className="min-w-0 flex-1">
-              <div className="text-xs text-slate-400">Question {k + 1} · {fmtNum(q.earned, q.earned % 1 ? 2 : 0)}/{q.points} pt{q.competency ? ` · ${q.competency}` : ''}</div>
+              <div className="text-xs text-slate-500">Question {k + 1} · {fmtNum(q.earned, q.earned % 1 ? 2 : 0)}/{q.points} pt{q.competency ? ` · ${q.competency}` : ''}</div>
               <div className="font-medium text-slate-900"><Markdown source={q.prompt} /></div>
               <div className="text-sm">Ta réponse : <span className={q.correct ? 'font-medium text-emerald-700' : 'font-medium text-red-700'}>{showGiven(q)}</span></div>
               {q.answer !== undefined && !q.correct && <div className="text-sm">Bonne réponse : <span className="font-semibold text-emerald-700">{showAnswer(q)}</span></div>}
@@ -482,13 +483,13 @@ export function StudentGrades() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><h1 className="text-xl font-semibold">Mes notes</h1>
-        {q.data && <select className="input w-44" value={q.data.periodId} onChange={(e) => setPid(e.target.value)}>{q.data.periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</div>
+        {q.data && <select aria-label="Période" className="input w-44" value={q.data.periodId} onChange={(e) => setPid(e.target.value)}>{q.data.periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</div>
       {!q.data ? <Spinner /> : !r ? <div className="card"><Empty>Pas encore de note publiée pour cette période.</Empty></div> : (
         <>
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
-            <div className="card p-4"><div className="text-xs uppercase text-slate-500">Moyenne générale</div><div className={`text-3xl font-bold ${gradeColor(r.generalAverage, r.scale)}`}>{fmtNum(r.generalAverage)}<span className="text-base text-slate-400"> / {r.scale}</span></div></div>
+            <div className="card p-4"><div className="text-xs uppercase text-slate-500">Moyenne générale</div><div className={`text-3xl font-bold ${gradeColor(r.generalAverage, r.scale)}`}>{fmtNum(r.generalAverage)}<span className="text-base text-slate-500"> / {r.scale}</span></div></div>
             <div className="card p-4"><div className="text-xs uppercase text-slate-500">Moyenne de la classe</div><div className="text-3xl font-bold text-slate-700">{fmtNum(r.classAverage)}</div></div>
-            {r.rank && <div className="card p-4"><div className="text-xs uppercase text-slate-500">Rang</div><div className="text-3xl font-bold text-slate-700">{r.rank}<span className="text-base text-slate-400"> / {r.studentCount}</span></div></div>}
+            {r.rank && <div className="card p-4"><div className="text-xs uppercase text-slate-500">Rang</div><div className="text-3xl font-bold text-slate-700">{r.rank}<span className="text-base text-slate-500"> / {r.studentCount}</span></div></div>}
           </div>
           <ul className="card divide-y divide-slate-100">{r.subjects.map((s) => (
             <li key={s.classSubjectId} className="flex items-center gap-3 p-4"><span className="h-8 w-1 rounded-full" style={{ background: s.color }} /><span className="min-w-0 flex-1"><span className="block font-medium">{s.subjectName}</span><span className="text-xs text-slate-500">coef. {s.coefficient} · classe {fmtNum(s.classAverage)}</span></span>
@@ -534,10 +535,10 @@ export function StudentAccount() {
   return (
     <div className="mx-auto max-w-lg space-y-5">
       <div className="card flex items-center gap-4 p-5"><span className="grid size-14 place-items-center rounded-full bg-brand-600 text-xl font-bold text-white">{me.firstName[0]}</span>
-        <div><div className="text-lg font-semibold">{me.firstName} {me.lastName}</div><div className="text-sm text-slate-500">{me.className} · matricule {me.matricule}</div><div className="text-xs text-slate-400">{me.school.name}</div></div></div>
+        <div><div className="text-lg font-semibold">{me.firstName} {me.lastName}</div><div className="text-sm text-slate-500">{me.className} · matricule {me.matricule}</div><div className="text-xs text-slate-500">{me.school.name}</div></div></div>
       <ChangePasswordPage />
       <button className="btn-secondary w-full text-red-600" onClick={() => { logout(); nav('/connexion'); }}><LogOut className="size-4" />Se déconnecter</button>
-      <p className="text-center text-xs text-slate-400"><User className="mr-1 inline size-3" />Ton compte est personnel : ne communique jamais ton mot de passe.</p>
+      <p className="text-center text-xs text-slate-500"><User className="mr-1 inline size-3" />Ton compte est personnel : ne communique jamais ton mot de passe.</p>
     </div>
   );
 }

@@ -136,7 +136,7 @@ function ChannelEditor({ def, cfg, onClose }: { def: Def; cfg?: Cfg; onClose: ()
         </div>
         <div className="rounded-xl border border-dashed border-slate-300 p-4">
           <div className="text-sm font-semibold text-slate-900">Envoyer un message de test</div>
-          <div className="mt-2 flex gap-2"><input className="input" placeholder={addr} value={to} onChange={(e) => setTo(e.target.value)} />
+          <div className="mt-2 flex gap-2"><input aria-label="Destinataire du message de test" className="input" placeholder={addr} value={to} onChange={(e) => setTo(e.target.value)} />
             <button className="btn-secondary shrink-0" disabled={test.isPending} onClick={() => test.mutate()}><Zap className="size-4" />{to ? 'Envoyer' : 'Tester la connexion'}</button></div>
         </div>
         <ErrorBox error={save.error ?? test.error} />
@@ -170,7 +170,7 @@ function RoutingTab({ cat }: { cat: Catalog }) {
               {cat.logical.map((l) => <td key={l} className="td text-center"><input type="checkbox" className="size-4 accent-[var(--color-brand-600)]" checked={(p.routes[t] ?? []).includes(l)} onChange={() => toggle(t, l)} aria-label={`${TYPE_LABEL[t]} par ${LOGICAL_LABEL[l]}`} /></td>)}
               <td className="td"><select className="input h-8 py-0 text-xs" value={p.strategy[t] ?? 'ALL'} onChange={(e) => setP({ ...p, strategy: { ...p.strategy, [t]: e.target.value as 'ALL' } })}>
                 <option value="ALL">Sur tous les canaux</option><option value="FIRST">En cascade (1er qui aboutit)</option></select></td>
-              <td className="td text-center"><input type="checkbox" className="size-4" checked={p.urgentTypes.includes(t)} onChange={(e) => setP({ ...p, urgentTypes: e.target.checked ? [...p.urgentTypes, t] : p.urgentTypes.filter((x) => x !== t) })} /></td>
+              <td className="td text-center"><input type="checkbox" className="size-4" aria-label={`${TYPE_LABEL[t] ?? t} : urgent`} checked={p.urgentTypes.includes(t)} onChange={(e) => setP({ ...p, urgentTypes: e.target.checked ? [...p.urgentTypes, t] : p.urgentTypes.filter((x) => x !== t) })} /></td>
             </tr>))}</tbody>
         </table></div>
         <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Ordre de priorité de la cascade : de gauche à droite. Les messageries ne servent qu’aux parents qui s’y sont abonnés ; chaque parent garde la main sur ses préférences. « Urgent » : envoyé même pendant les heures de silence et relayé hors connexion.</p>
@@ -209,11 +209,11 @@ function LogTab() {
   const label = { SENT: 'Envoyé', FAILED: 'Échec', SKIPPED: 'Non envoyé' };
   return (
     <Card padded={false}>
-      <div className="border-b border-slate-100 p-4"><select className="input w-44" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Tous</option><option value="SENT">Envoyés</option><option value="FAILED">Échecs</option><option value="SKIPPED">Non envoyés</option></select></div>
+      <div className="border-b border-slate-100 p-4"><select aria-label="Filtrer par statut" className="input w-44" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Tous</option><option value="SENT">Envoyés</option><option value="FAILED">Échecs</option><option value="SKIPPED">Non envoyés</option></select></div>
       {q.isLoading ? <Spinner /> : !q.data?.length ? <Empty icon={<MessageSquareText className="size-8 text-slate-300" />}>Aucun envoi pour l’instant.</Empty> : (
         <table className="w-full text-sm"><thead className="bg-slate-50/60"><tr><th className="th">Date</th><th className="th">Destinataire</th><th className="th">Canal</th><th className="th">Statut</th><th className="th">Instance</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{q.data.map((d) => (
-            <tr key={d.id}><td className="td whitespace-nowrap text-slate-500">{fmtDateTime(d.createdAt)}</td><td className="td">{d.recipient}<div className="text-xs text-slate-400">{d.phone}</div></td>
+            <tr key={d.id}><td className="td whitespace-nowrap text-slate-500">{fmtDateTime(d.createdAt)}</td><td className="td">{d.recipient}<div className="text-xs text-slate-500">{d.phone}</div></td>
               <td className="td"><span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: COLORS[d.channel] ?? '#64748b' }} />{TRANSPORT_LABEL[d.channel] ?? LOGICAL_LABEL[d.channel] ?? d.channel}</span></td>
               <td className="td"><Badge tone={tone[d.status]}>{label[d.status]}</Badge>{d.error && <div className="mt-0.5 max-w-xs text-xs text-slate-500">{d.error}</div>}</td>
               <td className="td text-xs text-slate-500">{d.nodeId === 'central' ? 'Serveur central' : `Instance locale ${d.nodeId?.slice(0, 8) ?? ''}`}</td></tr>))}</tbody></table>

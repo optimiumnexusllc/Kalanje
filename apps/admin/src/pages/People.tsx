@@ -120,7 +120,7 @@ export function ParentsPage() {
       <PageHeader title="Parents" subtitle={data ? `${data.length} parents · ${activated} ont déjà utilisé l’application` : undefined} />
       <Card padded={false}>
         <div className="border-b border-slate-100 p-4">
-          <div className="relative max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-slate-400" /><input className="input pl-9" placeholder="Nom ou téléphone…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="relative max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-slate-500" /><input aria-label="Rechercher" className="input pl-9" placeholder="Nom ou téléphone…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <p className="mt-2 text-xs text-slate-500">Pour créer un compte parent, rattachez-le depuis la fiche d’un élève (ou par import CSV) : le lien de parenté est ainsi toujours renseigné.</p>
         </div>
         {isLoading ? <Spinner /> : <UsersTable parents rows={data ?? []} onEdit={a.setEditing} onReset={a.setResetting} onToggle={(u) => a.toggle.mutate(u)} />}

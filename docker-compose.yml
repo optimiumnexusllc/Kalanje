@@ -40,6 +40,8 @@ services:
       DOMAIN: ${DOMAIN}
       PUBLIC_URL: https://api.${DOMAIN}
       PARENTS_URL: https://parents.${DOMAIN}
+      # Démonstration uniquement : proposer le simulateur et les comptes de test des opérateurs aux familles
+      PAYMENT_SANDBOX_FOR_FAMILIES: ${PAYMENT_SANDBOX_FOR_FAMILIES:-false}
       DATABASE_URL: postgres://kalanje_app:${DB_APP_PASSWORD}@db:5432/kalanje
       DATABASE_ADMIN_URL: postgres://kalanje:${DB_ADMIN_PASSWORD}@db:5432/kalanje
       JWT_SECRET: ${JWT_SECRET:?définir JWT_SECRET}

@@ -39,7 +39,9 @@ describe('Correction automatique', () => {
     expect(gradeQuestion({ id: 'a', type: 'SHORT_TEXT', answer: ['coefficient directeur'], points: 1, choices: [] }, ' Coéfficient  Directeur ')).toBe(1);
     expect(retainedScore([{ score: 1, maxScore: 2, submittedAt: new Date() }, { score: 2, maxScore: 2, submittedAt: new Date() }], 'AVERAGE')).toBe(75);
     expect(correctionVisible('AFTER_LAST_ATTEMPT', { attemptsUsed: 1, maxAttempts: 2, closed: false })).toBe(false);
-    expect(makeUsername('PRENOM_NOM', { matricule: 'X', firstName: 'Aïssata', lastName: 'Koné' })).toBe('aissata.kone');
+    expect(makeUsername('PRENOM_NOM', { matricule: 'X', firstName: 'Aïssata', lastName: 'Koné' }, 'LPE')).toBe('aissata.kone.lpe');
+    expect(makeUsername('MATRICULE', { matricule: 'LPE20260042', firstName: 'A', lastName: 'B' }, 'LPE')).toBe('lpe20260042');
+    expect(makeUsername('MATRICULE', { matricule: '2026-042', firstName: 'A', lastName: 'B' }, 'CSE')).toBe('cse.2026-042');
   });
 });
 

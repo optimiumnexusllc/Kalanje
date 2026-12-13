@@ -33,7 +33,7 @@ export function ChildSwitcher() {
               style={active ? { background: CHILD_COLORS[i % CHILD_COLORS.length] } : undefined}>
               <ChildAvatar child={c} index={i} size="sm" />
               <span className="font-medium">{c.firstName}</span>
-              <span className={`text-xs ${active ? 'text-white/80' : 'text-slate-400'}`}>{c.className}</span>
+              <span className={`text-xs ${active ? 'text-white/80' : 'text-slate-500'}`}>{c.className}</span>
             </button>
           );
         })}
@@ -71,6 +71,7 @@ export function Layout() {
 
   return (
     <div className="flex min-h-full flex-col pb-20 md:pb-0">
+      <a href="#contenu" className="sr-only z-[70] rounded-lg bg-white px-4 py-2 font-medium text-brand-800 shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Aller au contenu</a>
       <header className="sticky top-0 z-30 bg-sidebar text-sidebar-fg shadow">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <NavLink to="/" className="flex min-w-0 items-center gap-2"><BrandMark onDark={brand.sidebar.foreground === '#ffffff'} /><span className="truncate text-lg font-semibold font-heading">{brand.identity.shortName}</span></NavLink>
@@ -94,8 +95,8 @@ export function Layout() {
         {offline && <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1 text-xs font-medium text-amber-950"><WifiOff className="size-3.5" />Hors connexion — affichage des dernières données enregistrées</div>}
       </header>
       {showSwitcher && <ChildSwitcher />}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">
-        <div className="mb-1 hidden text-xs text-slate-400 md:block">Bonjour {user?.firstName}</div>
+      <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 outline-none">
+        <div className="mb-1 hidden text-xs text-slate-500 md:block">Bonjour {user?.firstName}</div>
         <Outlet />
       </main>
       <nav style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">

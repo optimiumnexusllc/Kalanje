@@ -36,7 +36,7 @@ function AbsenceChart({ data }: { data: { day: string; n: number }[] }) {
           </div>
         ))}
       </div>
-      <div className="mt-2 flex justify-between text-xs text-slate-400"><span>{fmtDate(days[0].day, { day: 'numeric', month: 'short' })}</span><span>Aujourd’hui</span></div>
+      <div className="mt-2 flex justify-between text-xs text-slate-500"><span>{fmtDate(days[0].day, { day: 'numeric', month: 'short' })}</span><span>Aujourd’hui</span></div>
     </div>
   );
 }

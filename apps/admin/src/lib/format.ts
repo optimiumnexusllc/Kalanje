@@ -10,4 +10,4 @@ export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super-admin', 
 export const REL_LABEL: Record<string, string> = { PERE: 'Père', MERE: 'Mère', TUTEUR: 'Tuteur', AUTRE: 'Autre' };
 export const TYPE_LABEL: Record<string, string> = { DEVOIR: 'Devoir', INTERROGATION: 'Interrogation', COMPOSITION: 'Composition' };
 export const METHOD_LABEL: Record<string, string> = { ESPECES: 'Espèces', MOBILE_MONEY: 'Mobile money', VIREMENT: 'Virement', AUTRE: 'Autre' };
-export const gradeColor = (avg: number | null | undefined, scale = 20) => { if (avg === null || avg === undefined) return 'text-slate-400'; const v = (avg / scale) * 20; return v >= 14 ? 'text-emerald-600' : v >= 10 ? 'text-slate-800' : 'text-red-600'; };
+export const gradeColor = (avg: number | null | undefined, scale = 20) => { if (avg === null || avg === undefined) return 'text-slate-500'; const v = (avg / scale) * 20; return v >= 14 ? 'text-emerald-700' : v >= 10 ? 'text-slate-800' : 'text-red-600'; };

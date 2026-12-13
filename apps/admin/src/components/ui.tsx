@@ -1,4 +1,4 @@
-import { Component, createContext, useCallback, useContext, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { ApiError } from '../lib/api';
 
@@ -29,7 +29,7 @@ export function Card({ title, actions, children, className = '', padded = true }
 }
 
 export function Stat({ label, value, hint, icon, tone = 'brand' }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: 'brand' | 'green' | 'amber' | 'red' }) {
-  const tones = { brand: 'bg-brand-50 text-brand-600', green: 'bg-emerald-50 text-emerald-600', amber: 'bg-amber-50 text-amber-600', red: 'bg-red-50 text-red-600' };
+  const tones = { brand: 'bg-brand-50 text-brand-600', green: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-700', red: 'bg-red-50 text-red-600' };
   return (
     <div className="card flex items-start gap-4 p-5">
       {icon && <div className={`rounded-lg p-2.5 ${tones[tone]}`}>{icon}</div>}
@@ -62,7 +62,7 @@ export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null;
   const e = error as ApiError;
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+    <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
       <AlertCircle className="mt-0.5 size-4 shrink-0" />
       <div>
         {e.message ?? 'Erreur'}
@@ -77,27 +77,55 @@ export function Field({ label, children, hint, className = '' }: { label: string
     <label className={`block ${className}`}>
       <span className="label">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </label>
   );
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/**
+ * Fenêtre modale accessible (WCAG 2.1.2, 2.4.3, 4.1.2) : rôle « dialog » nommé par son titre, focus placé
+ * dans la fenêtre à l'ouverture, maintenu à l'intérieur (Tab / Maj+Tab), Échap pour fermer, et rendu à
+ * l'élément déclencheur à la fermeture.
+ */
 export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Élément déclencheur mémorisé AVANT le rendu de la fenêtre (autoFocus déplacerait le focus)
+  const trig = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) trig.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = open;
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const trigger = trig.current;
+    const box = ref.current;
+    const first = box?.querySelector<HTMLElement>('[autofocus]') ?? box?.querySelector<HTMLElement>(`.k-modal-body ${FOCUSABLE}`) ?? box;
+    // Un champ déjà focalisé par autoFocus (React) est conservé
+    if (!box?.contains(document.activeElement)) first?.focus();
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
+      if (e.key !== 'Tab' || !box) return;
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (!items.length) { e.preventDefault(); return; }
+      const a = items[0], z = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    };
     window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [open, onClose]);
+    return () => { window.removeEventListener('keydown', h); if (trigger && document.contains(trigger)) trigger.focus(); };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`card w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} shadow-xl`}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`card w-full outline-none ${wide ? 'max-w-3xl' : 'max-w-lg'} shadow-xl`}>
         <header className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-          <h3 className="font-semibold text-slate-900">{title}</h3>
+          <h2 id={titleId} className="font-semibold text-slate-900">{title}</h2>
           <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Fermer"><X className="size-4" /></button>
         </header>
-        <div className="max-h-[70vh] overflow-y-auto p-5">{children}</div>
+        <div className="k-modal-body max-h-[70vh] overflow-y-auto p-5">{children}</div>
         {footer && <footer className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</footer>}
       </div>
     </div>
@@ -144,9 +172,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2">
+      <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2">
         {items.map((t) => (
-          <div key={t.id} className={`pointer-events-auto flex items-start gap-2 rounded-lg px-4 py-3 text-sm text-white shadow-lg ${t.kind === 'success' ? 'bg-emerald-600' : 'bg-red-600'}`}>
+          <div key={t.id} className={`pointer-events-auto flex items-start gap-2 rounded-lg px-4 py-3 text-sm text-white shadow-lg ${t.kind === 'success' ? 'bg-emerald-700' : 'bg-red-700'}`}>
             {t.kind === 'success' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertCircle className="mt-0.5 size-4 shrink-0" />}{t.text}
           </div>
         ))}

@@ -203,10 +203,21 @@ const zAnswers = z.record(zId, z.union([z.number(), z.boolean(), z.string().max(
 studentRouter.patch('/attempts/:id', async (req, res) => {
   const a = await myAttempt(req, parse(zId, req.params.id));
   if (a.submittedAt) throw badRequest('Copie déjà rendue');
+  const q = await myQuiz(req, a.quizId);
+  if (lateness(a, q, L(req).space).late) throw badRequest('Temps écoulé : la copie ne peut plus être modifiée');
   const answers = parse(zAnswers, req.body.answers ?? {});
   await db.update(quizAttempts).set({ answers }).where(eq(quizAttempts.id, a.id));
   res.json({ ok: true });
 });
+
+/** Copie hors délai : durée écoulée ou exercice fermé (tolérance de 2 minutes pour la latence réseau). */
+function lateness(a: typeof quizAttempts.$inferSelect, q: typeof quizzes.$inferSelect, space: Space) {
+  const st = quizSettings(q.settings, space);
+  const grace = 2 * 60_000, now = Date.now();
+  const overTime = !!st.timeLimitMin && now > a.startedAt.getTime() + st.timeLimitMin * 60_000 + grace;
+  const closed = q.status === 'CLOSED' || (!!st.closesAt && now > new Date(st.closesAt).getTime() + grace);
+  return { late: overTime || closed };
+}
 
 async function myAttempt(req: Request, id: string) {
   const [a] = await db.select().from(quizAttempts).where(eq(quizAttempts.id, id));
@@ -237,13 +248,13 @@ studentRouter.post('/attempts/:id/submit', async (req, res) => {
   feature(req, 'exercises');
   const a = await myAttempt(req, parse(zId, req.params.id));
   if (a.submittedAt) throw badRequest('Copie déjà rendue');
-  const answers = parse(zAnswers, (req.body as { answers?: unknown })?.answers ?? {});
   const q = await myQuiz(req, a.quizId);
-  const st = quizSettings(q.settings, L(req).space);
+  const { late } = lateness(a, q, L(req).space);
+  // Hors délai (durée dépassée ou exercice fermé) : seules les réponses enregistrées à temps sont corrigées,
+  // pour qu'un corrigé publié à la fermeture ne puisse pas servir à compléter une copie restée ouverte.
+  const answers = late ? a.answers : parse(zAnswers, (req.body as { answers?: unknown })?.answers ?? {});
   const qs = await db.select().from(quizQuestions).where(eq(quizQuestions.quizId, q.id));
   const g = gradeAttempt(qs, answers);
-  // Temps écoulé : la copie est acceptée mais signalée (tolérance d'une minute pour la latence réseau)
-  const late = st.timeLimitMin ? Date.now() > a.startedAt.getTime() + (st.timeLimitMin + 1) * 60_000 : false;
   const [done] = await db.update(quizAttempts).set({ answers, score: g.score, maxScore: g.maxScore, details: { ...g.details, ...(late ? { _late: { correct: false, points: 0 } } : {}) }, submittedAt: new Date() })
     .where(and(eq(quizAttempts.id, a.id), sql`${quizAttempts.submittedAt} IS NULL`)).returning();
   if (!done) throw badRequest('Copie déjà rendue');

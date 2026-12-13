@@ -131,9 +131,9 @@ export function BrandingStudioPage() {
         <nav className="flex gap-1 overflow-x-auto xl:flex-col" aria-label="Rubriques de personnalisation">
           {tabs.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition ${t.id === current.id ? 'bg-white font-medium text-brand-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white/70'}`}>
-              <span className={t.id === current.id ? 'text-brand-600' : 'text-slate-400'}>{t.icon}</span>
+              <span className={t.id === current.id ? 'text-brand-600' : 'text-slate-500'}>{t.icon}</span>
               <span className="flex-1">{t.label}</span>
-              {lockedBy(t.section, perms, scope) && <Lock className="size-3.5 text-slate-400" />}
+              {lockedBy(t.section, perms, scope) && <Lock className="size-3.5 text-slate-500" />}
               {t.section && Object.keys(draft[t.section] ?? {}).length > 0 && <span className="size-1.5 rounded-full bg-accent" title="Personnalisé" />}
             </button>
           ))}
@@ -167,7 +167,7 @@ export function BrandingStudioPage() {
               <h2 className="text-sm font-semibold text-slate-800">Aperçu en direct</h2>
               <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
                 {([['console', <Monitor key="c" className="size-4" />, 'Console'], ['login', <LayoutTemplate key="l" className="size-4" />, 'Connexion'], ['parent', <Smartphone key="p" className="size-4" />, 'Espace parent'], ['document', <FileText key="d" className="size-4" />, 'Document'], ['sms', <MessageSquareText key="s" className="size-4" />, 'SMS']] as const).map(([v, icon, label]) => (
-                  <button key={v} title={label} aria-label={label} onClick={() => setView(v)} className={`rounded-md p-1.5 ${view === v ? 'bg-brand-50 text-brand-700' : 'text-slate-400 hover:text-slate-600'}`}>{icon}</button>
+                  <button key={v} title={label} aria-label={label} onClick={() => setView(v)} className={`rounded-md p-1.5 ${view === v ? 'bg-brand-50 text-brand-700' : 'text-slate-500 hover:text-slate-600'}`}>{icon}</button>
                 ))}
               </div>
             </div>
@@ -209,7 +209,7 @@ function Row({ ctx, s, k, label, hint, children, wide }: { ctx: Ctx; s: Section;
         <label className="text-xs font-medium text-slate-600">{label}</label>
         {custom
           ? <button type="button" onClick={() => unset(ctx, s, k)} className="ml-auto inline-flex items-center gap-1 rounded-full bg-gold-50 px-2 py-0.5 text-[11px] font-medium text-gold-700 hover:bg-gold-100" title="Revenir à la valeur héritée"><RotateCcw className="size-3" />Personnalisé</button>
-          : <span className="ml-auto text-[11px] text-slate-400">{ctx.scope === 'platform' ? 'Valeur Kalanjɛ' : 'Hérité de la plateforme'}</span>}
+          : <span className="ml-auto text-[11px] text-slate-500">{ctx.scope === 'platform' ? 'Valeur Kalanjɛ' : 'Hérité de la plateforme'}</span>}
       </div>
       {children}
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
@@ -224,7 +224,7 @@ function Text({ ctx, s, k, label, hint, area, max, placeholder, wide, type = 'te
   return (
     <Row ctx={ctx} s={s} k={k} label={label} hint={hint} wide={wide || area}>
       {area ? <textarea rows={3} {...common} /> : <input type={type} {...common} />}
-      {max && typeof v === 'string' && <div className="mt-0.5 text-right text-[11px] text-slate-400">{v.length}/{max}</div>}
+      {max && typeof v === 'string' && <div className="mt-0.5 text-right text-[11px] text-slate-500">{v.length}/{max}</div>}
     </Row>
   );
 }
@@ -232,11 +232,11 @@ function Toggle({ ctx, s, k, label, hint }: { ctx: Ctx; s: Section; k: string; l
   const on = !!ctx.eff[s][k];
   return (
     <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
-      <button type="button" role="switch" aria-checked={on} onClick={() => setVal(ctx, s, k, !on)} className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition ${on ? 'bg-brand-600' : 'bg-slate-300'}`}>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => setVal(ctx, s, k, !on)} className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition ${on ? 'bg-brand-600' : 'bg-slate-300'}`}>
         <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition ${on ? 'left-[1.125rem]' : 'left-0.5'}`} />
       </button>
       <div className="min-w-0 flex-1"><div className="text-sm font-medium text-slate-800">{label}</div>{hint && <div className="text-xs text-slate-500">{hint}</div>}</div>
-      {ctx.draft[s]?.[k] !== undefined && <button type="button" onClick={() => unset(ctx, s, k)} title="Revenir à la valeur héritée" className="text-slate-400 hover:text-slate-600"><RotateCcw className="size-3.5" /></button>}
+      {ctx.draft[s]?.[k] !== undefined && <button type="button" onClick={() => unset(ctx, s, k)} title="Revenir à la valeur héritée" className="text-slate-500 hover:text-slate-600"><RotateCcw className="size-3.5" /></button>}
     </div>
   );
 }
@@ -267,7 +267,7 @@ function ColorField({ ctx, s, k, label, hint }: { ctx: Ctx; s: Section; k: strin
         <label className="relative size-10 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-slate-300" style={{ background: v }}>
           <input type="color" value={v} onChange={(e) => setVal(ctx, s, k, e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label={label} />
         </label>
-        <input className="input font-mono uppercase" value={text} maxLength={7} onChange={(e) => { setText(e.target.value); if (isHex(e.target.value)) setVal(ctx, s, k, e.target.value.toLowerCase()); }} />
+        <input aria-label="Code hexadécimal de la couleur" className="input font-mono uppercase" value={text} maxLength={7} onChange={(e) => { setText(e.target.value); if (isHex(e.target.value)) setVal(ctx, s, k, e.target.value.toLowerCase()); }} />
       </div>
     </Row>
   );
@@ -437,16 +437,16 @@ function AssetSlot({ ctx, slot }: { ctx: Ctx; slot: (typeof ASSET_SLOTS)[number]
   return (
     <div className={`rounded-xl border border-slate-200 p-3 ${slot.k === 'loginBackground' ? 'sm:col-span-2' : ''}`}>
       <div className="mb-2 flex items-center gap-2"><div className="text-sm font-medium text-slate-800">{slot.label}</div>
-        {ctx.draft.assets?.[slot.k] !== undefined && <button type="button" className="ml-auto text-slate-400 hover:text-slate-600" title="Revenir à la valeur héritée" onClick={() => unset(ctx, 'assets', slot.k)}><RotateCcw className="size-3.5" /></button>}
+        {ctx.draft.assets?.[slot.k] !== undefined && <button type="button" className="ml-auto text-slate-500 hover:text-slate-600" title="Revenir à la valeur héritée" onClick={() => unset(ctx, 'assets', slot.k)}><RotateCcw className="size-3.5" /></button>}
       </div>
       <div className={`grid min-h-20 place-items-center rounded-lg ${slot.dark ? 'bg-sidebar' : 'bg-[repeating-conic-gradient(#f1f5f9_0_25%,#fff_0_50%)] bg-[length:16px_16px]'} p-2`}>
-        {url ? <img src={url} alt="" className={`${slot.size} object-contain`} /> : <span className={`text-xs ${slot.dark ? 'text-sidebar-muted' : 'text-slate-400'}`}>Aucune image</span>}
+        {url ? <img src={url} alt="" className={`${slot.size} object-contain`} /> : <span className={`text-xs ${slot.dark ? 'text-sidebar-muted' : 'text-slate-500'}`}>Aucune image</span>}
       </div>
       <div className="mt-2 flex items-center gap-2">
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/x-icon,.ico" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
         <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" disabled={busy} onClick={() => input.current?.click()}><Upload className="size-3.5" />{busy ? 'Envoi…' : url ? 'Remplacer' : 'Choisir'}</button>
         {url && <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs text-red-600" onClick={() => setVal(ctx, 'assets', slot.k, null)}><Trash2 className="size-3.5" />Retirer</button>}
-        <span className="ml-auto text-right text-[11px] text-slate-400">{slot.hint}</span>
+        <span className="ml-auto text-right text-[11px] text-slate-500">{slot.hint}</span>
       </div>
     </div>
   );
@@ -491,7 +491,7 @@ function DocumentsTab(ctx: Ctx) {
         <Grid>
           <Row ctx={ctx} s="documents" k="color" label="Couleur des documents" hint="Vide : couleur principale de la marque">
             <div className="flex items-center gap-2">
-              <input type="color" className="size-10 cursor-pointer rounded-lg" value={(ctx.eff.documents.color as string | null) ?? ctx.eff.colors.primary} onChange={(e) => setVal(ctx, 'documents', 'color', e.target.value)} />
+              <input aria-label="Couleur des documents" type="color" className="size-10 cursor-pointer rounded-lg" value={(ctx.eff.documents.color as string | null) ?? ctx.eff.colors.primary} onChange={(e) => setVal(ctx, 'documents', 'color', e.target.value)} />
               {ctx.eff.documents.color && <button type="button" className="btn-ghost text-xs" onClick={() => setVal(ctx, 'documents', 'color', null)}>Utiliser la couleur principale</button>}
             </div>
           </Row>
@@ -586,7 +586,7 @@ function AdvancedTab(ctx: Ctx) {
     <Panel title="CSS personnalisé" desc="Pour des ajustements fins. Par sécurité, @import, url() et les expressions sont retirés automatiquement." icon={<Code2 className="size-4" />}>
       {allowed ? (
         <Row ctx={ctx} s="advanced" k="customCss" label="Feuille de style" wide>
-          <textarea className="input min-h-48 font-mono text-xs" spellCheck={false} maxLength={12000} placeholder={'.card { border-width: 2px; }\nh1 { letter-spacing: -0.02em; }'}
+          <textarea aria-label="Feuille de style personnalisée" className="input min-h-48 font-mono text-xs" spellCheck={false} maxLength={12000} placeholder={'.card { border-width: 2px; }\nh1 { letter-spacing: -0.02em; }'}
             value={(ctx.draft.advanced?.customCss as string | undefined) ?? ''} onChange={(e) => (e.target.value ? setVal(ctx, 'advanced', 'customCss', e.target.value) : unset(ctx, 'advanced', 'customCss'))} />
         </Row>
       ) : <p className="text-sm text-slate-500"><Lock className="mr-1 inline size-3.5" />Non autorisé par la plateforme.</p>}
@@ -635,7 +635,7 @@ function DomainsTab({ allowed }: { allowed: boolean }) {
   return (
     <Panel title="Domaine personnalisé" desc="Vos parents se connectent sur votre propre adresse (ex. parents.mon-ecole.ml) avec votre marque. Le certificat HTTPS est émis automatiquement après vérification." icon={<Globe className="size-4" />}>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-        <input className="input" placeholder="parents.mon-ecole.ml" value={domain} onChange={(e) => setDomain(e.target.value.trim().toLowerCase())} />
+        <input aria-label="Domaine personnalisé" className="input" placeholder="parents.mon-ecole.ml" value={domain} onChange={(e) => setDomain(e.target.value.trim().toLowerCase())} />
         <button className="btn-primary shrink-0" disabled={!domain || add.isPending}>Ajouter</button>
       </form>
       <ErrorBox error={add.error} />
@@ -643,7 +643,7 @@ function DomainsTab({ allowed }: { allowed: boolean }) {
         {q.data?.map((d) => (
           <div key={d.id} className="rounded-xl border border-slate-200 p-4">
             <div className="flex items-center gap-2">
-              <Globe className="size-4 text-slate-400" /><span className="font-medium text-slate-900">{d.domain}</span>
+              <Globe className="size-4 text-slate-500" /><span className="font-medium text-slate-900">{d.domain}</span>
               {d.verifiedAt ? <Badge tone="green"><CheckCircle2 className="mr-1 size-3" />Vérifié</Badge> : <Badge tone="amber"><Clock className="mr-1 size-3" />En attente</Badge>}
               <div className="ml-auto flex gap-1">
                 {!d.verifiedAt && <button className="btn-secondary px-2.5 py-1 text-xs" disabled={verify.isPending} onClick={() => verify.mutate(d.id)}>Vérifier</button>}
@@ -656,7 +656,7 @@ function DomainsTab({ allowed }: { allowed: boolean }) {
                 {[['CNAME', d.dns.cname.name, d.dns.cname.value], ['TXT', d.dns.txt.name, d.dns.txt.value]].map(([t, n, v]) => (
                   <div key={t} className="grid grid-cols-[3.5rem_1fr_1fr_auto] items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 font-mono">
                     <span className="font-sans font-semibold text-slate-500">{t}</span><span className="truncate">{n}</span><span className="truncate">{v}</span>
-                    <button className="text-slate-400 hover:text-slate-700" title="Copier" onClick={() => copy(v)}><Copy className="size-3.5" /></button>
+                    <button className="text-slate-500 hover:text-slate-700" title="Copier" onClick={() => copy(v)}><Copy className="size-3.5" /></button>
                   </div>
                 ))}
               </div>
@@ -722,7 +722,7 @@ function Preview({ theme, eff, view, sms }: { theme: Theme; eff: Eff; view: stri
         <div className="h-[30rem] overflow-hidden">
           <div className="h-[60rem] w-[200%] origin-top-left scale-50">
             <AuthShell preview theme={theme} title="Connexion" subtitle="Espace direction, scolarité et enseignants">
-              <div className="space-y-4"><div><div className="label">E-mail ou téléphone</div><div className="input text-slate-400">direction@ecole.ml</div></div><div><div className="label">Mot de passe</div><div className="input">••••••••••</div></div><div className="btn-primary w-full">Se connecter</div></div>
+              <div className="space-y-4"><div><div className="label">E-mail ou téléphone</div><div className="input text-slate-500">direction@ecole.ml</div></div><div><div className="label">Mot de passe</div><div className="input">••••••••••</div></div><div className="btn-primary w-full">Se connecter</div></div>
             </AuthShell>
           </div>
         </div>
@@ -822,7 +822,7 @@ function DocumentPreview({ t, eff }: { t: Theme; eff: Eff }) {
         <div className="flex-1 px-5 py-3">
           <div className="mb-2 rounded p-1.5" style={{ background: `color-mix(in srgb, ${color} 8%, white)` }}>Élève : <b>DIARRA Awa</b> · Matricule LPE-2026-014 · Classe : 10e A</div>
           {['Mathématiques', 'Français', 'Physique-Chimie', 'Histoire-Géographie', 'Anglais', 'SVT'].map((m, i) => (
-            <div key={m} className="flex border-b border-slate-100 py-1"><span className="flex-1">{m}</span><span className="w-10 text-right">{[16, 13.5, 15, 12, 17, 14][i].toString().replace('.', ',')}</span><span className="w-8 text-right text-slate-400">×{[4, 4, 3, 2, 2, 2][i]}</span></div>
+            <div key={m} className="flex border-b border-slate-100 py-1"><span className="flex-1">{m}</span><span className="w-10 text-right">{[16, 13.5, 15, 12, 17, 14][i].toString().replace('.', ',')}</span><span className="w-8 text-right text-slate-500">×{[4, 4, 3, 2, 2, 2][i]}</span></div>
           ))}
           <div className="mt-2 font-bold" style={{ color }}>Moyenne générale : 14,62 / 20 · Rang : 3e / 42</div>
           <div className="mt-4 flex justify-between">
@@ -834,7 +834,7 @@ function DocumentPreview({ t, eff }: { t: Theme; eff: Eff }) {
             </div>
           </div>
         </div>
-        <div className="px-5 pb-3 text-center text-[7px] text-slate-400">{[d.footerText, t.identity.showPoweredBy ? `Document généré par ${t.identity.productName}` : null].filter(Boolean).join('  ·  ')}</div>
+        <div className="px-5 pb-3 text-center text-[7px] text-slate-500">{[d.footerText, t.identity.showPoweredBy ? `Document généré par ${t.identity.productName}` : null].filter(Boolean).join('  ·  ')}</div>
       </div>
     </div>
   );
@@ -849,11 +849,11 @@ function SmsPreview({ t, eff, sms }: { t: Theme; eff: Eff; sms?: SmsInfo }) {
   return (
     <div className="grid h-[30rem] place-items-center p-4">
       <div className="flex h-full w-60 flex-col overflow-hidden rounded-[2rem] bg-white shadow-lg ring-8 ring-slate-900">
-        <div className="border-b border-slate-100 bg-slate-50 px-3 py-3 text-center"><div className="mx-auto mb-1 grid size-9 place-items-center rounded-full bg-slate-300 text-xs font-semibold text-white">{(c.smsSender || '?').slice(0, 1)}</div><div className="text-xs font-semibold text-slate-900">{c.smsSender || '—'}</div><div className="text-[10px] text-slate-400">{pending ? `« ${draft.smsSender} » en attente d’approbation` : 'Expéditeur SMS'}</div></div>
+        <div className="border-b border-slate-100 bg-slate-50 px-3 py-3 text-center"><div className="mx-auto mb-1 grid size-9 place-items-center rounded-full bg-slate-300 text-xs font-semibold text-white">{(c.smsSender || '?').slice(0, 1)}</div><div className="text-xs font-semibold text-slate-900">{c.smsSender || '—'}</div><div className="text-[10px] text-slate-500">{pending ? `« ${draft.smsSender} » en attente d’approbation` : 'Expéditeur SMS'}</div></div>
         <div className="flex-1 space-y-2 p-3">
           {msgs.map((m) => <div key={m} className="max-w-[85%] rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-[11px] text-slate-800">{m}{c.smsSignature ? ` — ${c.smsSignature}` : ''}</div>)}
         </div>
-        <div className="px-3 pb-3 text-center text-[10px] text-slate-400">Marque : {t.identity.shortName}</div>
+        <div className="px-3 pb-3 text-center text-[10px] text-slate-500">Marque : {t.identity.shortName}</div>
       </div>
     </div>
   );

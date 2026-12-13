@@ -343,7 +343,8 @@ studentAccountsRouter.post('/student-accounts', async (req, res) => {
       await revokeAllSessions(cur.id, db);
       out.push({ studentId: st.id, name: `${st.lastName} ${st.firstName}`, className: cls?.name ?? null, username: cur.username ?? '', password, created: false });
     } else {
-      const username = await uniqueUsername(makeUsername(space.usernameFormat, st));
+      const [sch] = await db.select({ code: schools.code }).from(schools).where(eq(schools.id, sid));
+      const username = await uniqueUsername(makeUsername(space.usernameFormat, st, sch.code));
       await db.insert(users).values({ schoolId: sid, role: 'STUDENT', studentId: st.id, username, firstName: st.firstName, lastName: st.lastName,
         passwordHash: await hashPassword(password), mustChangePassword: true, notifyPrefs: { push: true, sms: false, email: false } });
       out.push({ studentId: st.id, name: `${st.lastName} ${st.firstName}`, className: cls?.name ?? null, username, password, created: true });

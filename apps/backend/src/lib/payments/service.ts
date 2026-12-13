@@ -48,7 +48,10 @@ export function publicGateway(g: Gateway) {
 }
 
 /** Fusionne les identifiants saisis : un champ vide ou masqué conserve la valeur enregistrée. */
-export function mergeCredentials(g: Gateway | null, input: Record<string, string> | undefined) {
+export function mergeCredentials(g: Gateway | null, input: Record<string, string> | undefined, connector = g?.connector ?? '') {
+  // Seuls les champs déclarés par le connecteur sont conservés
+  const allowed = new Set((CONNECTORS[connector]?.credentials ?? []).map((f) => f.key));
+  input = Object.fromEntries(Object.entries(input ?? {}).filter(([k]) => allowed.has(k)));
   const cur = g ? gatewayCtx(g).credentials : {};
   const next = { ...cur };
   for (const [k, v] of Object.entries(input ?? {})) {
@@ -62,8 +65,12 @@ export function mergeCredentials(g: Gateway | null, input: Record<string, string
 export const newWebhookSecret = () => crypto.randomBytes(24).toString('base64url');
 
 /** Moyens de paiement proposés aux familles d'un établissement (passerelles actives et configurées). */
-export async function offerFor(schoolId: string) {
-  const gws = await db.select().from(paymentGateways).where(and(eq(paymentGateways.schoolId, schoolId), eq(paymentGateways.enabled, true)));
+export async function offerFor(schoolId: string, opts: { includeSandbox?: boolean } = {}) {
+  // Les paiements en ligne exigent Internet et une URL de notification publique : jamais depuis une instance locale
+  if (config.nodeRole === 'edge') return [];
+  const sandboxOk = opts.includeSandbox || config.paymentSandboxForFamilies;
+  const gws = (await db.select().from(paymentGateways).where(and(eq(paymentGateways.schoolId, schoolId), eq(paymentGateways.enabled, true))))
+    .filter((g) => g.mode === 'live' || sandboxOk);
   const out: { gatewayId: string; gateway: string; connector: string; method: PayMethod; label: string; color: string; hint: string; sandbox: boolean;
     feePolicy: string; feePercent: number; feeFixed: number; minAmount: number; maxAmount: number | null; allowPartial: boolean; position: number }[] = [];
   for (const g of gws) {
@@ -84,6 +91,11 @@ export async function offerFor(schoolId: string) {
   return out.sort((a, b) => a.position - b.position || a.label.localeCompare(b.label));
 }
 
+/** URL de page de paiement acceptable : https (http toléré en bac à sable) ou chemin relatif du simulateur. */
+export function safeCheckoutUrl(u: string, mode: 'sandbox' | 'live') {
+  if (u.startsWith('/') && !u.startsWith('//')) return true;
+  try { const p = new URL(u).protocol; return p === 'https:' || (mode === 'sandbox' && p === 'http:'); } catch { return false; }
+}
 const opView = (o: Online): OpView => ({ reference: o.reference, providerRef: o.providerRef, amount: o.amount, total: o.total, currency: o.currency, providerData: o.providerData });
 export const newReference = () => `KJ${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 const signSim = (ref: string) => crypto.createHmac('sha256', config.jwtSecret).update(`sim:${ref}`).digest('base64url').slice(0, 32);
@@ -119,6 +131,8 @@ export async function startPayment(input: {
       returnUrl: `${back}/frais?paiement=${reference}`, cancelUrl: `${back}/frais?paiement=${reference}&annule=1`,
       simulatorUrl: `${api}/api/public/pay/simulator/${reference}?t=${signSim(reference)}`,
     });
+    // L'URL renvoyée par l'opérateur est ouverte dans le navigateur du parent : jamais de javascript:, data:…
+    if (r.checkoutUrl && !safeCheckoutUrl(r.checkoutUrl, g.mode)) throw new ProviderError('Page de paiement renvoyée par l’opérateur refusée');
     const [upd] = await db.update(onlinePayments).set({ providerRef: r.providerRef ?? null, checkoutUrl: r.checkoutUrl ?? null,
       providerData: { ...(r.data ?? {}), instructions: r.instructions ?? null }, updatedAt: new Date() }).where(eq(onlinePayments.id, op.id)).returning();
     await db.insert(paymentEvents).values({ schoolId: input.schoolId, onlinePaymentId: op.id, gatewayId: g.id, kind: 'CREATED', payload: { providerRef: r.providerRef ?? null } });

@@ -101,7 +101,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={onClose} role="dialog" aria-modal aria-label="Recherche rapide">
       <div className="animate-in w-full max-w-xl overflow-hidden rounded-2xl bg-surface shadow-lg ring-1 ring-slate-900/10" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-slate-100 px-4">
-          <Search className="size-4 text-slate-400" />
+          <Search className="size-4 text-slate-500" />
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Aller à une page, chercher un élève…" className="flex-1 bg-transparent py-3.5 text-sm outline-none"
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, results.length - 1)); }
@@ -109,15 +109,15 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
               if (e.key === 'Enter') run(sel);
               if (e.key === 'Escape') onClose();
             }} />
-          <kbd className="rounded border border-slate-200 px-1.5 text-[11px] text-slate-400">Échap</kbd>
+          <kbd className="rounded border border-slate-200 px-1.5 text-[11px] text-slate-500">Échap</kbd>
         </div>
         <ul className="max-h-[50vh] overflow-y-auto p-2" role="listbox">
           {results.map((r, i) => (
             <li key={r.key} role="option" aria-selected={i === sel}>
               <button className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm ${i === sel ? 'bg-brand-50 text-brand-800' : 'text-slate-700'}`} onMouseEnter={() => setSel(i)} onClick={() => run(i)}>
-                <span className={i === sel ? 'text-brand-600' : 'text-slate-400'}>{r.icon}</span>
+                <span className={i === sel ? 'text-brand-600' : 'text-slate-500'}>{r.icon}</span>
                 <span className="flex-1 truncate">{r.title}</span>
-                <span className="truncate text-xs text-slate-400">{r.hint}</span>
+                <span className="truncate text-xs text-slate-500">{r.hint}</span>
                 {i === sel && <CornerDownLeft className="size-3.5 text-brand-500" />}
               </button>
             </li>
@@ -196,6 +196,7 @@ export function Layout() {
 
   return (
     <div className="flex h-full">
+      <a href="#contenu" className="sr-only z-[70] rounded-lg bg-white px-4 py-2 font-medium text-brand-800 shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Aller au contenu</a>
       <div className="hidden lg:block">{sidebar}</div>
       {open && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
@@ -207,28 +208,28 @@ export function Layout() {
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-slate-200/80 bg-surface/90 px-4 py-2.5 backdrop-blur sm:px-6">
           <button className="btn-ghost p-1.5 lg:hidden" onClick={() => setOpen(true)} aria-label="Menu"><Menu className="size-5" /></button>
           <div className="hidden min-w-0 text-sm text-slate-500 sm:block">
-            <span className="text-slate-400">{groups.find((g) => g.items.includes(current!))?.section ?? brand.identity.shortName}</span>
+            <span className="text-slate-500">{groups.find((g) => g.items.includes(current!))?.section ?? brand.identity.shortName}</span>
             {current && <><span className="mx-2 text-slate-300">/</span><span className="font-medium text-slate-800">{current.label}</span></>}
           </div>
-          <button onClick={() => setPalette(true)} className="ml-auto flex w-full max-w-xs items-center gap-2 rounded-lg border border-slate-200 bg-app-bg px-3 py-1.5 text-sm text-slate-400 transition hover:border-slate-300 hover:text-slate-500">
+          <button onClick={() => setPalette(true)} className="ml-auto flex w-full max-w-xs items-center gap-2 rounded-lg border border-slate-200 bg-app-bg px-3 py-1.5 text-sm text-slate-500 transition hover:border-slate-300 hover:text-slate-500">
             <Search className="size-4" /><span className="flex-1 text-left">Rechercher…</span><kbd className="hidden rounded border border-slate-200 bg-white px-1.5 text-[11px] sm:block">Ctrl K</kbd>
           </button>
           <div className="relative">
             <button className="flex items-center gap-2 rounded-lg p-1 pr-2 hover:bg-slate-100" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Mon compte">
               <span className="grid size-8 place-items-center rounded-full bg-brand-600 text-xs font-semibold text-on-brand">{initials}</span>
               <span className="hidden text-left leading-tight md:block"><span className="block text-sm font-medium text-slate-800">{user.firstName} {user.lastName}</span><span className="block text-[11px] text-slate-500">{ROLE_LABEL[user.role]}</span></span>
-              <ChevronDown className="size-4 text-slate-400" />
+              <ChevronDown className="size-4 text-slate-500" />
             </button>
             {menu && (
               <div className="animate-in absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-surface p-1.5 shadow-lg">
-                <NavLink to="/securite" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><ShieldCheck className="size-4 text-slate-400" />Sécurité du compte</NavLink>
-                {admin && <NavLink to="/personnalisation" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><Palette className="size-4 text-slate-400" />Personnalisation</NavLink>}
+                <NavLink to="/securite" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><ShieldCheck className="size-4 text-slate-500" />Sécurité du compte</NavLink>
+                {admin && <NavLink to="/personnalisation" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><Palette className="size-4 text-slate-500" />Personnalisation</NavLink>}
                 <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50" onClick={() => { logout(); nav('/connexion'); }}><LogOut className="size-4" />Se déconnecter</button>
               </div>
             )}
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto">
+        <main id="contenu" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
           <div key={loc.pathname} className="animate-page mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
             {user.role === 'SUPER_ADMIN' && !activeSchoolId() && !['/etablissements', '/personnalisation', '/securite', '/expediteurs-sms', '/canaux'].includes(loc.pathname)
               ? <div className="card flex items-center gap-3 p-6 text-sm text-slate-600"><ClipboardList className="size-5 text-brand-600" />Choisissez un établissement dans le menu de gauche pour accéder à ses données, ou gérez les <NavLink className="font-medium text-brand-600 underline" to="/etablissements">établissements</NavLink> et la <NavLink className="font-medium text-brand-600 underline" to="/personnalisation">marque de la plateforme</NavLink>.</div>

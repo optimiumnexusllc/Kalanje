@@ -64,7 +64,7 @@ function PayOnline({ childId, balance }: { childId: string; balance: number }) {
   const fees = m && m.feePolicy === 'PASS' ? Math.ceil(n * m.feePercent / 100 + m.feeFixed) : 0;
   const pay = useMutation({
     mutationFn: () => api.post<Op>(`/parent/children/${childId}/pay`, { gatewayId: m!.gatewayId, method: m!.method, amount: n }),
-    onSuccess: (r) => { setOp(r); if (r.checkoutUrl) Linking.openURL(r.checkoutUrl).catch(() => undefined); },
+    onSuccess: (r) => { setOp(r); if (r.checkoutUrl && /^https?:\/\//i.test(r.checkoutUrl)) Linking.openURL(r.checkoutUrl).catch(() => undefined); },
   });
   const check = useMutation({ mutationFn: () => api.post<Op>(`/parent/online-payments/${op!.reference}/check`), onSuccess: (r) => { setOp(r); if (r.status !== 'PENDING') { qc.invalidateQueries({ queryKey: ['fees'] }); } } });
   if (!opts.data?.methods.length) return null;
@@ -74,7 +74,7 @@ function PayOnline({ childId, balance }: { childId: string; balance: number }) {
       <T muted size={13}>{op.status === 'PENDING' ? (op.instructions ?? 'Validez le paiement sur la page de l’opérateur, puis revenez ici.') : op.status === 'SUCCEEDED' ? 'Le reçu a été émis et ajouté à vos paiements.' : op.failureReason ?? ''}</T>
       <T muted size={12}>Réf. {op.reference}</T>
       {op.status === 'PENDING' && <Button title="J’ai payé — vérifier" icon="refresh" onPress={() => check.mutate()} loading={check.isPending} />}
-      {op.status === 'PENDING' && op.checkoutUrl && <Button title="Rouvrir la page de paiement" variant="secondary" onPress={() => Linking.openURL(op.checkoutUrl!)} />}
+      {op.status === 'PENDING' && op.checkoutUrl && /^https?:\/\//i.test(op.checkoutUrl) && <Button title="Rouvrir la page de paiement" variant="secondary" onPress={() => Linking.openURL(op.checkoutUrl!)} />}
       {op.status !== 'PENDING' && <Button title="Fermer" variant="secondary" onPress={() => setOp(null)} />}
     </Card>
   );

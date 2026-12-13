@@ -36,10 +36,10 @@ export function GradesPage() {
       <PageHeader title="Notes & évaluations" subtitle="Saisie des notes, publication aux familles"
         actions={<button className="btn-primary" disabled={!cs} onClick={() => setCreating(true)}><Plus className="size-4" />Nouvelle évaluation</button>} />
       <div className="mb-4 flex flex-wrap gap-3">
-        <select className="input w-72" value={cs} onChange={(e) => setParams({ cs: e.target.value })}>
+        <select aria-label="Classe et matière" className="input w-72" value={cs} onChange={(e) => setParams({ cs: e.target.value })}>
           {byClass.map(([cls, items]) => <optgroup key={cls} label={cls}>{items!.map((t) => <option key={t.id} value={t.id}>{t.className} — {t.subjectName}</option>)}</optgroup>)}
         </select>
-        <select className="input w-44" value={pid} onChange={(e) => setPeriodId(e.target.value)}>
+        <select aria-label="Période" className="input w-44" value={pid} onChange={(e) => setPeriodId(e.target.value)}>
           {year?.periods.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isClosed ? ' (clôturé)' : ''}</option>)}
         </select>
       </div>
@@ -50,7 +50,7 @@ export function GradesPage() {
             {data.map((a) => (
               <tr key={a.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setOpenId(a.id)}>
                 <td className="td">{fmtDate(a.date)}</td>
-                <td className="td font-medium">{a.title}</td>
+                <td className="td font-medium"><button type="button" className="text-left hover:underline" onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }}>{a.title}</button></td>
                 <td className="td">{TYPE_LABEL[a.type]}</td>
                 <td className="td">/{a.maxScore}</td>
                 <td className="td">×{a.weight}</td>
@@ -138,12 +138,12 @@ function GradeSheet({ id, onClose }: { id: string; onClose: () => void }) {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.studentId} className="border-b border-slate-100">
-                  <td className="py-1.5 pr-2"><div className="font-medium">{r.lastName} {r.firstName}</div><div className="font-mono text-[11px] text-slate-400">{r.matricule}</div></td>
-                  <td><input type="number" step="0.25" min={0} max={a.maxScore} disabled={r.absent} className={`input w-24 ${r.score !== null && r.score > a.maxScore ? 'border-red-500' : ''}`}
+                  <td className="py-1.5 pr-2"><div className="font-medium">{r.lastName} {r.firstName}</div><div className="font-mono text-[11px] text-slate-500">{r.matricule}</div></td>
+                  <td><input aria-label="Note" type="number" step="0.25" min={0} max={a.maxScore} disabled={r.absent} className={`input w-24 ${r.score !== null && r.score > a.maxScore ? 'border-red-500' : ''}`}
                     value={r.score ?? ''} onChange={(e) => update(i, { score: e.target.value === '' ? null : Number(e.target.value) })}
                     onKeyDown={(e) => { if (e.key === 'Enter') (document.querySelectorAll<HTMLInputElement>('input[type=number]')[i + 1])?.focus(); }} /></td>
-                  <td><input type="checkbox" checked={r.absent} onChange={(e) => update(i, { absent: e.target.checked, score: e.target.checked ? null : r.score })} /></td>
-                  <td><input className="input" value={r.comment ?? ''} onChange={(e) => update(i, { comment: e.target.value || null })} placeholder="facultatif" /></td>
+                  <td><input aria-label="Absent" type="checkbox" checked={r.absent} onChange={(e) => update(i, { absent: e.target.checked, score: e.target.checked ? null : r.score })} /></td>
+                  <td><input aria-label="Commentaire" className="input" value={r.comment ?? ''} onChange={(e) => update(i, { comment: e.target.value || null })} placeholder="facultatif" /></td>
                 </tr>
               ))}
             </tbody>
@@ -183,8 +183,8 @@ export function ReportsPage() {
     <>
       <PageHeader title="Résultats & bulletins" subtitle={`Moyennes pondérées par coefficient (sur ${data?.scale ?? 20}), rangs et bulletins PDF`} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <select className="input w-48" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <select className="input w-44" value={pid} onChange={(e) => setPeriodId(e.target.value)}>{year?.periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select aria-label="Classe" className="input w-48" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select aria-label="Période" className="input w-44" value={pid} onChange={(e) => setPeriodId(e.target.value)}>{year?.periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />Inclure les brouillons (simulation)</label>
         <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">Langue des bulletins
           <select className="input w-52" value={lang} onChange={(e) => setLang(e.target.value)}>
@@ -229,7 +229,7 @@ export function ReportsPage() {
       )}
       <Modal open={!!comment} onClose={() => setComment(null)} title={`Appréciation générale — ${comment?.name}`}
         footer={<><button className="btn-secondary" onClick={() => setComment(null)}>Annuler</button><button className="btn-primary" onClick={() => saveComment.mutate()} disabled={saveComment.isPending}>Enregistrer</button></>}>
-        <textarea className="input h-28" maxLength={500} value={comment?.text ?? ''} onChange={(e) => setComment(comment && { ...comment, text: e.target.value })} placeholder="ex. Trimestre satisfaisant, continuez vos efforts." />
+        <textarea aria-label="Appréciation générale" className="input h-28" maxLength={500} value={comment?.text ?? ''} onChange={(e) => setComment(comment && { ...comment, text: e.target.value })} placeholder="ex. Trimestre satisfaisant, continuez vos efforts." />
         <div className="mt-2 flex flex-wrap gap-1">
           {['Excellent trimestre, félicitations.', 'Bon travail, continuez ainsi.', 'Résultats satisfaisants.', 'Peut mieux faire, plus de régularité attendue.', 'Trimestre insuffisant : un sursaut est nécessaire.'].map((t) => (
             <button key={t} className="rounded-full bg-slate-100 px-2 py-1 text-xs hover:bg-slate-200" onClick={() => setComment(comment && { ...comment, text: t })}>{t}</button>

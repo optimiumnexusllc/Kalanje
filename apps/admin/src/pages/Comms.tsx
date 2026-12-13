@@ -95,7 +95,7 @@ export function MessagesPage() {
             <button key={c.id} onClick={() => { setSel(c.id); qc.invalidateQueries({ queryKey: ['conv-unread'] }); }} className={`block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 ${sel === c.id ? 'bg-brand-50' : ''}`}>
               <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium">{c.parentName}</span>{c.unread > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] text-white">{c.unread}</span>}</div>
               <div className="truncate text-xs text-slate-500">{c.subject} · {c.studentName}</div>
-              <div className="mt-0.5 truncate text-xs text-slate-400">{c.lastMessage}</div>
+              <div className="mt-0.5 truncate text-xs text-slate-500">{c.lastMessage}</div>
             </button>
           ))}
         </aside>
@@ -125,15 +125,15 @@ function Thread({ id }: { id: string }) {
             <div className={`max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow-sm ${m.mine ? 'rounded-br-sm bg-brand-600 text-white' : 'rounded-bl-sm bg-white'}`}>
               {!m.mine && <div className="mb-0.5 text-xs font-medium text-brand-700">{m.senderName}</div>}
               <div className="whitespace-pre-line">{m.body}</div>
-              <div className={`mt-1 text-right text-[10px] ${m.mine ? 'text-white/70' : 'text-slate-400'}`}>{fmtDateTime(m.createdAt)}</div>
+              <div className={`mt-1 text-right text-[10px] ${m.mine ? 'text-white/70' : 'text-slate-500'}`}>{fmtDateTime(m.createdAt)}</div>
             </div>
           </div>
         ))}
         <div ref={end} />
       </div>
       <form className="flex gap-2 border-t border-slate-100 p-3" onSubmit={(e) => { e.preventDefault(); if (body.trim()) send.mutate(); }}>
-        <input className="input" placeholder="Votre message…" value={body} onChange={(e) => setBody(e.target.value)} />
-        <button className="btn-primary" disabled={!body.trim() || send.isPending}><Send className="size-4" /></button>
+        <input aria-label="Votre message" className="input" placeholder="Votre message…" value={body} onChange={(e) => setBody(e.target.value)} />
+        <button className="btn-primary" aria-label="Envoyer le message" disabled={!body.trim() || send.isPending}><Send className="size-4" /></button>
       </form>
     </section>
   );

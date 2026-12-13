@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import tty from 'node:tty';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { BlockedUrlError, guardedFetch } from '../netguard.js';
 
 /*
  * Canaux d'envoi des messages aux familles. Chaque adaptateur est autonome et testable (« Tester l'envoi »).
@@ -27,13 +28,18 @@ export interface Adapter {
 export class ChannelError extends Error {}
 /** Point d'injection pour les tests (remplace fetch). */
 export const net = { fetch: (url: string, init?: RequestInit) => fetch(url, init) };
-async function call(url: string, init: RequestInit & { json?: unknown } = {}) {
+async function call(url: string, init: RequestInit & { json?: unknown; allowPrivate?: boolean } = {}) {
   const headers = new Headers(init.headers);
   let body = init.body;
   if (init.json !== undefined) { headers.set('Content-Type', 'application/json'); body = JSON.stringify(init.json); }
   let r: Response;
-  try { r = await net.fetch(url, { ...init, headers, body, signal: AbortSignal.timeout(15_000) }); } catch (e) { throw new ChannelError(`Injoignable : ${(e as Error).message}`); }
-  const text = await r.text();
+  const { allowPrivate, json: _json, ...rest } = init;
+  try { r = await guardedFetch(url, { ...rest, headers, body, signal: AbortSignal.timeout(15_000) }, { allowPrivate }, net.fetch); } catch (e) {
+    if (e instanceof BlockedUrlError) throw new ChannelError(`URL refusée : ${e.message}`);
+    throw new ChannelError(`Injoignable : ${(e as Error).message}`);
+  }
+  if (r.status >= 300 && r.status < 400) throw new ChannelError(`Redirection refusée (HTTP ${r.status})`);
+  const text = (await r.text()).slice(0, 1_000_000);
   let data: Record<string, unknown> = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text.slice(0, 300) }; }
   return { ok: r.ok, status: r.status, data };
@@ -64,7 +70,7 @@ const smsHttp: Adapter = {
     const body = c.config.bodyTemplate ? fill(c.config.bodyTemplate, esc) : JSON.stringify(vars);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (c.config.token) headers[c.config.authHeader || 'Authorization'] = c.config.authHeader ? c.config.token : `Bearer ${c.config.token}`;
-    const r = await call(c.config.url, { method: 'POST', headers, body });
+    const r = await call(c.config.url, { method: 'POST', headers, body, allowPrivate: true });
     if (!r.ok) throw new ChannelError(`Fournisseur SMS : HTTP ${r.status}`);
     return { ok: true, providerId: String(r.data.id ?? r.data.messageId ?? '') || undefined };
   },
@@ -203,14 +209,14 @@ const smsAndroid: Adapter = {
   async send(c, to, msg) {
     need(c, 'url', 'username', 'password');
     const auth = `Basic ${Buffer.from(`${c.config.username}:${c.config.password}`).toString('base64')}`;
-    const r = await call(`${c.config.url.replace(/\/$/, '')}/message`, { method: 'POST', headers: { Authorization: auth }, json: { message: msg.text, phoneNumbers: [e164(to)] } });
+    const r = await call(`${c.config.url.replace(/\/$/, '')}/message`, { method: 'POST', allowPrivate: true, headers: { Authorization: auth }, json: { message: msg.text, phoneNumbers: [e164(to)] } });
     if (!r.ok) throw new ChannelError(`Téléphone passerelle : HTTP ${r.status}`);
     return { ok: true, providerId: String(r.data.id ?? '') || undefined };
   },
   async test(c) {
     need(c, 'url', 'username', 'password');
     const auth = `Basic ${Buffer.from(`${c.config.username}:${c.config.password}`).toString('base64')}`;
-    const r = await call(`${c.config.url.replace(/\/$/, '')}/health`, { headers: { Authorization: auth } });
+    const r = await call(`${c.config.url.replace(/\/$/, '')}/health`, { allowPrivate: true, headers: { Authorization: auth } });
     if (r.status === 401) return { ok: false, message: 'Identifiants refusés par le téléphone' };
     return r.ok ? { ok: true, message: 'Téléphone passerelle joignable sur le réseau local', info: r.data } : { ok: false, message: `Téléphone injoignable (HTTP ${r.status})` };
   },
@@ -283,14 +289,14 @@ const signal: Adapter = {
   async send(c, to, msg) {
     need(c, 'url', 'number');
     const headers: Record<string, string> = c.config.token ? { Authorization: `Bearer ${c.config.token}` } : {};
-    const r = await call(`${c.config.url.replace(/\/$/, '')}/v2/send`, { method: 'POST', headers, json: { message: `${msg.title}\n${msg.body}`, number: c.config.number, recipients: [e164(to)] } });
+    const r = await call(`${c.config.url.replace(/\/$/, '')}/v2/send`, { method: 'POST', allowPrivate: true, headers, json: { message: `${msg.title}\n${msg.body}`, number: c.config.number, recipients: [e164(to)] } });
     if (!r.ok) throw new ChannelError(`Signal : ${String(r.data.error ?? `HTTP ${r.status}`)}`);
     return { ok: true, providerId: String(r.data.timestamp ?? '') || undefined };
   },
   async test(c) {
     need(c, 'url', 'number');
     const headers: Record<string, string> = c.config.token ? { Authorization: `Bearer ${c.config.token}` } : {};
-    const r = await call(`${c.config.url.replace(/\/$/, '')}/v1/about`, { headers });
+    const r = await call(`${c.config.url.replace(/\/$/, '')}/v1/about`, { allowPrivate: true, headers });
     return r.ok ? { ok: true, info: r.data, message: `Passerelle Signal joignable (${String((r.data.versions as string[] | undefined)?.join(', ') ?? 'API')})` } : { ok: false, message: `Passerelle Signal injoignable (HTTP ${r.status})` };
   },
 };

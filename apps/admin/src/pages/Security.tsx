@@ -103,14 +103,14 @@ export function SyncPage() {
           : <button className="btn-primary" onClick={() => { setEnrolled(null); setCreating(true); }}><Server className="size-4" />Enrôler une instance locale</button>} />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <div className={`card flex items-center gap-3 p-5 ${healthy ? '' : 'border-amber-300'}`}>
-          {healthy ? <Wifi className="size-8 text-emerald-600" /> : <CloudOff className="size-8 text-amber-600" />}
+          {healthy ? <Wifi className="size-8 text-emerald-700" /> : <CloudOff className="size-8 text-amber-700" />}
           <div>
             <div className="font-semibold">{s.role === 'edge' ? (healthy ? 'Connecté au serveur central' : 'Hors connexion') : 'Serveur central'}</div>
             <div className="text-xs text-slate-500">{s.role === 'edge' ? `Dernière synchronisation : ${fmtDateTime(s.lastSuccessAt)}` : `Nœud ${s.nodeId}`}</div>
           </div>
         </div>
         <div className="card p-5"><div className="text-xs uppercase text-slate-500">Modifications en attente d’envoi</div><div className="mt-1 text-2xl font-semibold">{s.pendingChanges}</div></div>
-        <div className="card p-5"><div className="text-xs uppercase text-slate-500">Conflits à examiner</div><div className={`mt-1 text-2xl font-semibold ${s.openConflicts ? 'text-amber-600' : ''}`}>{s.openConflicts}</div></div>
+        <div className="card p-5"><div className="text-xs uppercase text-slate-500">Conflits à examiner</div><div className={`mt-1 text-2xl font-semibold ${s.openConflicts ? 'text-amber-700' : ''}`}>{s.openConflicts}</div></div>
       </div>
       {s.lastError && s.role === 'edge' && <div className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Dernière tentative ({fmtDateTime(s.lastAttemptAt)}) : {s.lastError}. Les données sont enregistrées localement et partiront automatiquement.</div>}
 
@@ -122,7 +122,7 @@ export function SyncPage() {
                 <tr key={n.id}>
                   <td className="td font-medium">{n.name}</td>
                   <td className="td font-mono text-xs">{n.id}</td>
-                  <td className="td text-xs">{n.lastSeenAt ? <>{fmtDateTime(n.lastSeenAt)}<div className="text-slate-400">{n.lastIp}</div></> : 'jamais'}</td>
+                  <td className="td text-xs">{n.lastSeenAt ? <>{fmtDateTime(n.lastSeenAt)}<div className="text-slate-500">{n.lastIp}</div></> : 'jamais'}</td>
                   <td className="td">{n.revokedAt ? <Badge tone="red">Révoquée</Badge> : n.online ? <Badge tone="green">En ligne</Badge> : <Badge tone="amber">Hors ligne</Badge>}</td>
                   <td className="td whitespace-nowrap text-right">{!n.revokedAt && <>
                     <button className="btn-ghost px-2 py-1 text-xs" title="Nouveau code d’enrôlement (réinstallation, remplacement du mini-PC)" disabled={newCode.isPending} onClick={() => newCode.mutate(n.id)}><KeyRound className="size-4" />Réinstaller</button>
@@ -141,7 +141,7 @@ export function SyncPage() {
             {conflicts.data.map((c) => (
               <tr key={c.id}>
                 <td className="td whitespace-nowrap text-xs">{fmtDateTime(c.createdAt)}</td>
-                <td className="td">{TABLE_LABEL[c.tableName] ?? c.tableName}<div className="font-mono text-[11px] text-slate-400">{c.pk.slice(0, 8)}</div></td>
+                <td className="td">{TABLE_LABEL[c.tableName] ?? c.tableName}<div className="font-mono text-[11px] text-slate-500">{c.pk.slice(0, 8)}</div></td>
                 <td className="td text-xs text-slate-600">{c.error}</td>
                 <td className="td whitespace-nowrap text-right">
                   {!c.error.startsWith('Refusé') && <button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => resolve.mutate({ id: c.id, action: 'retry' })}>Réessayer</button>}

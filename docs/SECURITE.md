@@ -119,3 +119,27 @@ s'emparer de ce compte (et accéder aux enfants inscrits ailleurs) :
 3. Placer le mini-PC de l'instance locale dans un local fermé, sur onduleur, avec chiffrement du disque (LUKS).
 4. Révoquer immédiatement le jeton d'une instance locale volée ou remplacée.
 5. Activer la protection de branche `main` sur GitHub et l'alerte de secrets (*secret scanning*).
+
+## Revue de sécurité et d’accessibilité (décembre 2026)
+
+Revue structurée des modules paiement en ligne, canaux de communication et espace élève (autorisations route par route,
+rendu côté navigateur, dépendances npm, chaîne de construction). Corrections apportées :
+
+| Gravité | Constat | Correction |
+|---|---|---|
+| Élevée | Simulateur et comptes de test des opérateurs utilisables par les familles en production : un parent pouvait solder ses frais sans argent réel | Bac à sable réservé à l’administration en production ; `PAYMENT_SANDBOX_FOR_FAMILIES=true` uniquement sur un serveur de démonstration |
+| Élevée | Falsification de requêtes côté serveur (SSRF) : URL de passerelles (paiement, SMS, Signal) saisies par un établissement pouvant viser la base, les conteneurs ou l’API de métadonnées | `lib/netguard.ts` : schéma http(s), résolution DNS contrôlée, adresses internes et de bouclage refusées, adresses privées seulement pour les équipements de l’école sur une instance locale, aucune redirection suivie, réponse bornée à 1 Mo |
+| Élevée | Injection de script dans la fenêtre d’impression des accès élèves (noms d’élèves interpolés dans du HTML, même origine que la console) | Construction par le DOM (`textContent`) |
+| Moyenne | Page de paiement renvoyée par un opérateur ouverte sans contrôle (`javascript:`, `data:`) | Contrôle serveur (`safeCheckoutUrl`) et contrôle dans le portail et l’application |
+| Moyenne | Copie d’exercice complétée après la durée limite ou la fermeture (et donc après publication du corrigé) | Hors délai : seules les réponses enregistrées à temps sont corrigées, sauvegarde refusée |
+| Moyenne | Identifiants élèves pouvant entrer en collision entre écoles et bloquer la synchronisation | Code de l’établissement intégré à l’identifiant |
+| Faible | Champs d’identifiants marchands non déclarés stockés | Seuls les champs du connecteur sont conservés |
+
+Accessibilité (WCAG 2.2 AA) : fenêtres modales `role="dialog"` avec focus piégé et rendu au déclencheur, lien « Aller au
+contenu », messages d’erreur `role="alert"`, notifications `aria-live`, 48 contrôles de formulaire nommés, boutons-icônes
+et interrupteurs nommés, lignes de tableau cliquables accessibles au clavier, contrastes relevés (gris, vert, orange,
+rouge) au-dessus de 4,5:1. Restent à vérifier avec un lecteur d’écran (NVDA, VoiceOver) et sur l’application mobile.
+
+Dépendances : aucune vulnérabilité dans l’API, la console et le portail (`npm audit --omit=dev`) ; 3 alertes modérées dans
+l’outillage de construction d’Expo (`@expo/fingerprint`, `minimatch`), non embarqué dans l’application, à résorber avec la
+prochaine version d’Expo SDK.

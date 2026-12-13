@@ -53,7 +53,7 @@ export function PaymentsOnlinePage() {
             {stats.data?.byMethod.map((m) => <div key={m.method} title={`${m.label} : ${fmtMoney(m.amount)}`} style={{ width: `${(m.amount / Math.max(stats.data!.collected, 1)) * 100}%`, background: m.color }} />)}
           </div>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
-            {stats.data?.byMethod.length ? stats.data.byMethod.map((m) => <span key={m.method} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: m.color }} />{m.label}</span>) : <span className="text-slate-400">Aucun encaissement</span>}
+            {stats.data?.byMethod.length ? stats.data.byMethod.map((m) => <span key={m.method} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: m.color }} />{m.label}</span>) : <span className="text-slate-500">Aucun encaissement</span>}
           </div>
         </div>
       </div>
@@ -116,7 +116,7 @@ function GatewaysTab({ cat, onEdit }: { cat: { connectors: Connector[]; methods:
               <button className="btn-ghost px-2 py-1 text-xs" disabled={test.isPending} onClick={() => test.mutate(g.id)}><Zap className="size-3.5" />Tester la connexion</button>
               <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onEdit(g)}><KeyRound className="size-3.5" />Paramétrer</button>
               <button className="btn-ghost px-2 py-1 text-xs" onClick={() => toggle.mutate(g)}>{g.enabled ? 'Désactiver' : 'Activer'}</button>
-              <button className="btn-ghost ml-auto px-2 py-1 text-xs text-red-600" onClick={() => setDel(g)}><Trash2 className="size-3.5" /></button>
+              <button className="btn-ghost ml-auto px-2 py-1 text-xs text-red-600" aria-label={`Retirer ${g.label}`} onClick={() => setDel(g)}><Trash2 className="size-3.5" /></button>
             </div>
           </div>
         );
@@ -159,7 +159,7 @@ function GatewayEditor({ cat, gateway, onClose }: { cat: { connectors: Connector
             <div className="flex items-center gap-2"><span className="font-semibold text-slate-900">{x.name}</span><Badge tone={KIND[x.kind].tone}>{KIND[x.kind].label}</Badge></div>
             <div className="mt-1 line-clamp-3 text-xs text-slate-500">{x.description}</div>
             <div className="mt-2 flex flex-wrap gap-1">{x.methods.map((m) => <MethodChip key={m} m={m} methods={cat.methods} />)}</div>
-            {x.fees && <div className="mt-2 text-xs text-slate-400">Frais indicatifs : {x.fees}</div>}
+            {x.fees && <div className="mt-2 text-xs text-slate-500">Frais indicatifs : {x.fees}</div>}
           </button>
         ))}
       </div>
@@ -246,8 +246,8 @@ function TransactionsTab({ methods }: { methods: Record<string, Method> }) {
   return (
     <Card padded={false}>
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
-        <div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" /><input className="input w-64 pl-8" placeholder="Référence, élève, payeur…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-        <select className="input w-44" value={status} onChange={(e) => setStatus(e.target.value as Tx['status'])}><option value="">Tous les statuts</option>{Object.entries(TX).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+        <div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-slate-500" /><input aria-label="Rechercher une transaction" className="input w-64 pl-8" placeholder="Référence, élève, payeur…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+        <select aria-label="Filtrer par statut" className="input w-44" value={status} onChange={(e) => setStatus(e.target.value as Tx['status'])}><option value="">Tous les statuts</option>{Object.entries(TX).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
       </div>
       {q.isLoading ? <Spinner /> : !rows.length ? <Empty icon={<Wallet className="size-8 text-slate-300" />}>Aucune transaction.</Empty> : (
         <div className="overflow-x-auto"><table className="w-full">
@@ -258,8 +258,8 @@ function TransactionsTab({ methods }: { methods: Record<string, Method> }) {
               <td className="td font-mono text-xs">{t.reference}</td>
               <td className="td"><div className="font-medium">{t.studentName}</div><div className="text-xs text-slate-500">{t.payer ? `payé par ${t.payer}` : t.matricule}</div></td>
               <td className="td text-slate-600">{t.feeLabel}</td>
-              <td className="td"><MethodChip m={t.method} methods={methods} /><div className="mt-0.5 text-xs text-slate-400">{t.gateway}</div></td>
-              <td className="td text-right font-semibold tabular-nums">{fmtMoney(t.amount)}{t.fees > 0 && <div className="text-xs font-normal text-slate-400">+ {fmtMoney(t.fees)} de frais</div>}</td>
+              <td className="td"><MethodChip m={t.method} methods={methods} /><div className="mt-0.5 text-xs text-slate-500">{t.gateway}</div></td>
+              <td className="td text-right font-semibold tabular-nums">{fmtMoney(t.amount)}{t.fees > 0 && <div className="text-xs font-normal text-slate-500">+ {fmtMoney(t.fees)} de frais</div>}</td>
               <td className="td"><Badge tone={TX[t.status].tone}>{TX[t.status].label}</Badge>{t.failureReason && <div className="mt-0.5 max-w-48 text-xs text-slate-500">{t.failureReason}</div>}</td>
               <td className="td"><div className="flex justify-end gap-1">
                 {t.status === 'PENDING' && <button className="btn-secondary px-2 py-1 text-xs" disabled={verify.isPending} onClick={() => verify.mutate(t.id)}><RefreshCw className="size-3.5" />Vérifier</button>}
@@ -288,14 +288,14 @@ function PreviewTab({ methods }: { methods: Record<string, Method> }) {
         <Field label={`Montant d’exemple : ${fmtMoney(amount)}`} className="mt-5"><input type="range" min={5000} max={300000} step={5000} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="w-full accent-[var(--color-brand-600)]" /></Field>
       </Card>
       <div className="mx-auto w-full max-w-sm rounded-[2rem] border-8 border-slate-800 bg-white p-4 shadow-xl">
-        <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">Payer en ligne</div>
+        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Payer en ligne</div>
         <div className="mt-1 text-2xl font-bold text-slate-900">{fmtMoney(amount)}</div>
         <div className="mt-4 space-y-2">
           {q.data?.length ? q.data.map((o) => (
             <div key={o.method} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
               <span className="grid size-9 place-items-center rounded-lg text-xs font-bold text-white" style={{ background: methods[o.method]?.color }}>{o.label.slice(0, 2).toUpperCase()}</span>
-              <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{o.label}{o.sandbox && <span className="ml-1 text-[10px] font-medium text-amber-600">TEST</span>}</div><div className="truncate text-xs text-slate-500">{o.hint}</div></div>
-              <div className="text-right text-xs">{o.fees ? <span className="text-slate-600">+{fmtMoney(o.fees)}</span> : <span className="text-emerald-600">sans frais</span>}</div>
+              <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{o.label}{o.sandbox && <span className="ml-1 text-[10px] font-medium text-amber-700">TEST</span>}</div><div className="truncate text-xs text-slate-500">{o.hint}</div></div>
+              <div className="text-right text-xs">{o.fees ? <span className="text-slate-600">+{fmtMoney(o.fees)}</span> : <span className="text-emerald-700">sans frais</span>}</div>
             </div>)) : <div className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">Aucun moyen actif et configuré.</div>}
         </div>
       </div>

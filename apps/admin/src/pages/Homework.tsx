@@ -17,7 +17,7 @@ export function Attachments({ items }: { items: Attachment[] }) {
     <div className="mt-2 flex flex-wrap gap-2">
       {items.map((f) => (
         <button key={f.id} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700 hover:bg-slate-200" onClick={() => openFile(`/files/${f.id}`).catch((e) => toast('error', e.message))}>
-          <Paperclip className="size-3" />{f.filename} <span className="text-slate-400">({fmtSize(f.size)})</span>
+          <Paperclip className="size-3" />{f.filename} <span className="text-slate-500">({fmtSize(f.size)})</span>
         </button>
       ))}
     </div>
@@ -54,7 +54,7 @@ export function HomeworkPage() {
       <PageHeader title="Devoirs & ressources" subtitle="Les parents sont notifiés à chaque publication"
         actions={<button className="btn-primary" onClick={() => setCreating(true)} disabled={!teaching.data?.length}><Plus className="size-4" />{tab === 'homework' ? 'Donner un devoir' : 'Publier une ressource'}</button>} />
       <div className="mb-4">
-        <select className="input w-80" value={cs} onChange={(e) => setParams(e.target.value ? { cs: e.target.value } : {})}>
+        <select aria-label="Classe et matière" className="input w-80" value={cs} onChange={(e) => setParams(e.target.value ? { cs: e.target.value } : {})}>
           <option value="">Toutes mes classes (devoirs à venir)</option>
           {teaching.data?.map((t) => <option key={t.id} value={t.id}>{t.className} — {t.subjectName}</option>)}
         </select>

@@ -38,7 +38,7 @@ export function Messengers() {
           return (
             <div key={c.channel} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl text-white" style={{ background: m.color }}><m.icon className="size-5" /></span>
-              <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 text-sm font-semibold">{m.label}{c.linked && <CheckCircle2 className="size-4 text-emerald-600" />}</div>
+              <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 text-sm font-semibold">{m.label}{c.linked && <CheckCircle2 className="size-4 text-emerald-700" />}</div>
                 <div className="truncate text-xs text-slate-500">{c.linked ? `Activé${c.address && c.channel !== 'TELEGRAM' ? ` · ${c.address}` : ''}` : m.desc}</div></div>
               {c.linked ? <button className="btn-ghost px-3 py-1.5 text-xs text-slate-600" onClick={() => unlink.mutate(c.channel)}>Désactiver</button>
                 : <button className="btn-primary px-3 py-1.5 text-xs" disabled={link.isPending} onClick={() => link.mutate(c.channel)}>{c.channel === 'TELEGRAM' ? 'Connecter' : 'Activer'}</button>}

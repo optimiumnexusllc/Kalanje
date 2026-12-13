@@ -49,6 +49,12 @@ export const config = {
   /** Adresse publique de ce serveur (ex. https://api.kalanje.com), communiquée aux instances locales enrôlées. */
   publicUrl: (process.env.PUBLIC_URL ?? '').replace(/\/$/, ''),
   /** Portail des familles et des élèves (retour après un paiement en ligne). Par défaut : api.<domaine> → parents.<domaine>. */
+  /**
+   * Passerelles en bac à sable (simulateur, comptes de test des opérateurs) proposées aux familles.
+   * Interdit par défaut en production : un parent pourrait sinon solder ses frais sans argent réel.
+   * À activer uniquement sur un serveur de démonstration (PAYMENT_SANDBOX_FOR_FAMILIES=true).
+   */
+  paymentSandboxForFamilies: (process.env.PAYMENT_SANDBOX_FOR_FAMILIES ?? (process.env.NODE_ENV === 'production' ? 'false' : 'true')) === 'true',
   parentsUrl: (process.env.PARENTS_URL ?? (process.env.PUBLIC_URL ?? '').replace('://api.', '://parents.')).replace(/\/$/, ''),
   /** Script d'installation tout-en-un (commande d'enrôlement des instances locales). */
   installScriptUrl: process.env.INSTALL_SCRIPT_URL ?? 'https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh',

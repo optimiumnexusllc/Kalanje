@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { safeEqual } from '../crypto.js';
+import { BlockedUrlError, guardedFetch } from '../netguard.js';
 
 /*
  * Connecteurs de paiement en ligne pour le Mali (mobile money, cartes, agrégateurs).
@@ -66,11 +67,13 @@ async function call(url: string, init: RequestInit & { json?: unknown; form?: Re
   headers.set('Accept', 'application/json');
   let r: Response;
   try {
-    r = await http.fetch(url, { ...init, headers, body, signal: AbortSignal.timeout(20_000) });
+    r = await guardedFetch(url, { ...init, headers, body, signal: AbortSignal.timeout(20_000) }, {}, http.fetch);
   } catch (e) {
+    if (e instanceof BlockedUrlError) throw new ProviderError(`URL refusée : ${e.message}`);
     throw new ProviderError(`Opérateur injoignable (${(e as Error).message})`);
   }
-  const text = await r.text();
+  if (r.status >= 300 && r.status < 400) throw new ProviderError(`Redirection refusée (HTTP ${r.status})`);
+  const text = (await r.text()).slice(0, 1_000_000);
   let data: Record<string, unknown> = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text.slice(0, 500) }; }
   return { ok: r.ok, status: r.status, data };

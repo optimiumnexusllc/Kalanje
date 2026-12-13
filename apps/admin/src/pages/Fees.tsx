@@ -71,7 +71,7 @@ function PaymentsTab() {
               <td className="td font-mono text-xs">{p.receiptNumber}</td>
               <td className="td font-medium">{p.studentName}</td>
               <td className="td">{p.feeLabel}</td>
-              <td className="td">{METHOD_LABEL[p.method]}{p.reference && <div className="text-xs text-slate-400">{p.reference}</div>}</td>
+              <td className="td">{METHOD_LABEL[p.method]}{p.reference && <div className="text-xs text-slate-500">{p.reference}</div>}</td>
               <td className="td font-semibold tabular-nums">{fmtMoney(p.amount)}</td>
               <td className="td"><button className="btn-ghost p-1.5" title="Reçu PDF" onClick={() => openFile(`/payments/${p.id}/receipt.pdf`).catch((e) => toast('error', e.message))}><FileDown className="size-4" /></button></td>
             </tr>
@@ -144,7 +144,7 @@ function PaymentForm({ onClose, initialStudentId }: { onClose: () => void; initi
         <ErrorBox error={m.error} />
         {!studentId ? (
           <div>
-            <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-slate-400" /><input className="input pl-9" autoFocus placeholder="Rechercher l’élève (nom ou matricule)…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-slate-500" /><input aria-label="Rechercher un élève" className="input pl-9" autoFocus placeholder="Rechercher l’élève (nom ou matricule)…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             <ul className="mt-2 max-h-60 divide-y divide-slate-100 overflow-y-auto">
               {search.data?.slice(0, 20).map((s) => <li key={s.id}><button className="w-full px-2 py-2 text-left text-sm hover:bg-slate-50" onClick={() => setStudentId(s.id)}><strong>{s.lastName} {s.firstName}</strong> <span className="text-slate-500">· {s.className} · {s.matricule}</span></button></li>)}
             </ul>

@@ -63,11 +63,11 @@ function RollCall({ initialClass }: { initialClass: string }) {
   return (
     <Card padded={false}>
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
-        <select className="input w-44" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <input type="date" className="input w-44" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
-        <select className="input w-40" value={session} onChange={(e) => setSession(e.target.value)}>{SESSIONS.map((s) => <option key={s}>{s}</option>)}</select>
+        <select aria-label="Classe" className="input w-44" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <input aria-label="Date de l’appel" type="date" className="input w-44" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+        <select aria-label="Séance" className="input w-40" value={session} onChange={(e) => setSession(e.target.value)}>{SESSIONS.map((s) => <option key={s}>{s}</option>)}</select>
         <div className="ml-auto flex items-center gap-3 text-sm">
-          <span><strong>{students.length - absent - late}</strong> présents</span><span className="text-red-600"><strong>{absent}</strong> absents</span><span className="text-amber-600"><strong>{late}</strong> retards</span>
+          <span><strong>{students.length - absent - late}</strong> présents</span><span className="text-red-600"><strong>{absent}</strong> absents</span><span className="text-amber-700"><strong>{late}</strong> retards</span>
           <button className="btn-primary" disabled={save.isPending || !students.length} onClick={() => save.mutate()}><Save className="size-4" />Valider l’appel</button>
         </div>
       </div>
@@ -78,7 +78,7 @@ function RollCall({ initialClass }: { initialClass: string }) {
             const set = (mk: Mark) => setMarks({ ...marks, [s.id]: mk });
             return (
               <li key={s.id} className={`flex flex-wrap items-center gap-3 px-4 py-2.5 ${m === 'ABSENCE' ? 'bg-red-50/50' : m === 'RETARD' ? 'bg-amber-50/50' : ''}`}>
-                <span className="w-6 text-right text-xs text-slate-400">{i + 1}</span>
+                <span className="w-6 text-right text-xs text-slate-500">{i + 1}</span>
                 <span className="flex-1 font-medium">{s.lastName} {s.firstName}</span>
                 <div className="flex items-center gap-1.5">
                   <button className={btn(m === 'PRESENT', 'bg-emerald-600 text-white')} onClick={() => set({ type: 'PRESENT' })}><Check className="inline size-3.5" /> Présent</button>
@@ -104,7 +104,7 @@ function History() {
   return (
     <Card padded={false}>
       <div className="flex flex-wrap gap-3 border-b border-slate-100 p-4">
-        <select className="input w-44" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select aria-label="Classe" className="input w-44" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <label className="flex items-center gap-2 text-sm text-slate-500">Depuis le <input type="date" className="input w-44" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
       </div>
       {isLoading ? <Spinner /> : (

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, Paperclip, Receipt, Smartphone, Wallet } from 'lucide-react';
-import { PaymentReturn, PayOnlineDialog, type OnlinePayment } from '../components/PayOnline';
+import { PaymentReturn, PayOnlineDialog, safeUrl, type OnlinePayment } from '../components/PayOnline';
 import { api, cachedGet, openFile } from '../lib/api';
 import { useChildren } from '../lib/children';
 import { DAYS, fmtDate, fmtMoney, fmtNum, fmtSize, gradeColor, METHOD_LABEL, TYPE_LABEL } from '../lib/format';
@@ -49,14 +49,14 @@ export function GradesPage() {
   return (
     <>
       <Title actions={pid && <button className="btn-secondary" onClick={() => openFile(`/students/${current!.id}/report-card.pdf?periodId=${pid}`).catch((e) => toast('error', e.message))}><Download className="size-4" />Bulletin PDF</button>}>Résultats scolaires</Title>
-      <select className="input mb-4 max-w-xs" value={pid} onChange={(e) => setPeriodId(e.target.value)}>
+      <select aria-label="Période" className="input mb-4 max-w-xs" value={pid} onChange={(e) => setPeriodId(e.target.value)}>
         {detail.data?.years.map((y) => <optgroup key={y.id} label={`Année ${y.label}`}>{y.periods.map((p) => <option key={p.id} value={p.id}>{p.name} — {y.label}</option>)}</optgroup>)}
       </select>
       {grades.isLoading || detail.isLoading ? <Spinner /> : !g ? <div className="card"><Empty>Aucune note publiée pour cette période.</Empty></div> : (
         <>
           <div className="mb-4 grid grid-cols-3 gap-3">
             <div className="card p-4 text-center"><div className={`text-3xl font-bold tabular-nums ${gradeColor(g.generalAverage, g.scale)}`}>{fmtNum(g.generalAverage)}</div><div className="text-xs text-slate-500">Moyenne générale /{g.scale}</div></div>
-            <div className="card p-4 text-center"><div className="text-3xl font-bold tabular-nums">{g.rank ?? '—'}{g.rank && <span className="text-base text-slate-400">/{g.studentCount}</span>}</div><div className="text-xs text-slate-500">Rang</div></div>
+            <div className="card p-4 text-center"><div className="text-3xl font-bold tabular-nums">{g.rank ?? '—'}{g.rank && <span className="text-base text-slate-500">/{g.studentCount}</span>}</div><div className="text-xs text-slate-500">Rang</div></div>
             <div className="card p-4 text-center"><div className="text-3xl font-bold tabular-nums text-slate-500">{fmtNum(g.classAverage)}</div><div className="text-xs text-slate-500">Moyenne de la classe</div></div>
           </div>
           {g.generalComment && <div className="card mb-4 border-l-4 border-l-brand-600 p-4 text-sm"><div className="text-xs font-semibold uppercase text-slate-500">Appréciation générale</div><p className="mt-1 italic">« {g.generalComment} »</p></div>}
@@ -81,7 +81,7 @@ export function GradesPage() {
                         <span className="w-28 text-right text-[11px] text-slate-500">coef {s.coefficient} · classe {fmtNum(s.classAverage)}</span>
                       </div>
                     </div>
-                    <ChevronDown className={`size-4 shrink-0 text-slate-400 transition ${isOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`size-4 shrink-0 text-slate-500 transition ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && (
                     <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">
@@ -90,11 +90,11 @@ export function GradesPage() {
                         {s.assessments.map((a) => (
                           <li key={a.id} className="flex items-center gap-3 py-2 text-sm">
                             <span className="w-16 shrink-0 text-xs text-slate-500">{fmtDate(a.date, { day: 'numeric', month: 'short' })}</span>
-                            <span className="min-w-0 flex-1"><span className="block truncate">{a.title}</span><span className="text-[11px] text-slate-400">{TYPE_LABEL[a.type]} · poids {a.weight}{a.comment && ` · ${a.comment}`}</span></span>
-                            <span className={`font-semibold tabular-nums ${a.absent ? 'text-slate-400' : gradeColor(a.score !== null ? (a.score / a.maxScore) * 20 : null)}`}>{a.absent ? 'Absent' : a.score === null ? '—' : `${fmtNum(a.score, a.score % 1 ? 2 : 0)}/${a.maxScore}`}</span>
+                            <span className="min-w-0 flex-1"><span className="block truncate">{a.title}</span><span className="text-[11px] text-slate-500">{TYPE_LABEL[a.type]} · poids {a.weight}{a.comment && ` · ${a.comment}`}</span></span>
+                            <span className={`font-semibold tabular-nums ${a.absent ? 'text-slate-500' : gradeColor(a.score !== null ? (a.score / a.maxScore) * 20 : null)}`}>{a.absent ? 'Absent' : a.score === null ? '—' : `${fmtNum(a.score, a.score % 1 ? 2 : 0)}/${a.maxScore}`}</span>
                           </li>
                         ))}
-                        {!s.assessments.length && <li className="py-2 text-sm text-slate-400">Pas encore d’évaluation.</li>}
+                        {!s.assessments.length && <li className="py-2 text-sm text-slate-500">Pas encore d’évaluation.</li>}
                       </ul>
                       {s.comment && <p className="mt-2 text-sm italic text-slate-600">« {s.comment} »</p>}
                     </div>
@@ -154,8 +154,8 @@ export function HomeworkPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           {res.data.map((r) => (
             <div key={r.id} className="card p-4">
-              <div className="flex items-center gap-2 text-xs"><Badge tone={kindTone[r.kind]}>{kindLabel[r.kind]}</Badge><span className="font-medium" style={{ color: r.color }}>{r.subjectName}</span><span className="ml-auto text-slate-400">{fmtDate(r.publishAt, { day: 'numeric', month: 'short' })}</span></div>
-              <div className="mt-1.5 flex items-start gap-2 font-medium"><FileText className="mt-0.5 size-4 shrink-0 text-slate-400" />{r.title}</div>
+              <div className="flex items-center gap-2 text-xs"><Badge tone={kindTone[r.kind]}>{kindLabel[r.kind]}</Badge><span className="font-medium" style={{ color: r.color }}>{r.subjectName}</span><span className="ml-auto text-slate-500">{fmtDate(r.publishAt, { day: 'numeric', month: 'short' })}</span></div>
+              <div className="mt-1.5 flex items-start gap-2 font-medium"><FileText className="mt-0.5 size-4 shrink-0 text-slate-500" />{r.title}</div>
               {r.description && <p className="mt-1 text-sm text-slate-600">{r.description}</p>}
               <Files items={r.attachments} />
             </div>
@@ -272,7 +272,7 @@ export function AttendancePage() {
           <ErrorBox error={m.error} />
           <p className="text-sm text-slate-600">Absence du {justify && fmtDate(justify.date, { weekday: 'long', day: 'numeric', month: 'long' })} ({justify?.session}).</p>
           <div className="flex flex-wrap gap-1.5">{['Maladie', 'Rendez-vous médical', 'Événement familial', 'Problème de transport'].map((r) => <button key={r} className="rounded-full bg-slate-100 px-3 py-1 text-xs hover:bg-slate-200" onClick={() => setReason(r)}>{r}</button>)}</div>
-          <textarea className="input h-24" placeholder="Motif de l’absence…" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <textarea aria-label="Motif de l’absence" className="input h-24" placeholder="Motif de l’absence…" value={reason} onChange={(e) => setReason(e.target.value)} />
           <label className="block text-sm"><span className="label">Pièce justificative (photo du certificat, facultatif)</span><input type="file" accept="image/*,.pdf" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" /></label>
         </div>
       </Modal>
@@ -291,7 +291,7 @@ export function FeesPage() {
   const returned = new URLSearchParams(location.search).get('paiement');
   const online = current?.school.modules?.onlinePayments !== false;
   const recent = useQuery({ queryKey: ['online-payments', current?.id], queryFn: () => api.get<OnlinePayment[]>(`/parent/children/${current!.id}/online-payments`), enabled: !!current && online });
-  const pendingOps = (recent.data ?? []).filter((o) => o.status === 'PENDING' && o.checkoutUrl);
+  const pendingOps = (recent.data ?? []).filter((o) => o.status === 'PENDING' && safeUrl(o.checkoutUrl));
   return (
     <>
       <Title actions={online && data && data.balance > 0 ? <button className="btn-primary" onClick={() => setPaying(true)}><Wallet className="size-4" />Payer en ligne</button> : undefined}>Frais de scolarité</Title>
@@ -334,7 +334,7 @@ export function FeesPage() {
             <ul className="card divide-y divide-slate-100">
               {data.payments.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 p-4">
-                  <Receipt className="size-5 text-emerald-600" />
+                  <Receipt className="size-5 text-emerald-700" />
                   <div className="min-w-0 flex-1"><div className="font-medium tabular-nums">{fmtMoney(p.amount, data.currency)}</div><div className="text-xs text-slate-500">{fmtDate(p.paidAt)} · {METHOD_LABEL[p.method]} · reçu {p.receiptNumber}</div></div>
                   <button className="btn-ghost p-2" title="Télécharger le reçu" onClick={() => openFile(`/payments/${p.id}/receipt.pdf`).catch((e) => toast('error', e.message))}><Download className="size-4" /></button>
                 </li>

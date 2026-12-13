@@ -36,7 +36,7 @@ export function AuthShell({ theme, title, subtitle, children, preview = false }:
   const bg = theme.assets.loginBackground;
   const name = login.showSchoolName && school ? school.name : identity.productName;
   const legal = (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-400">
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
       {identity.termsUrl && <a href={identity.termsUrl} target="_blank" rel="noreferrer" className="hover:underline">Conditions</a>}
       {identity.privacyUrl && <a href={identity.privacyUrl} target="_blank" rel="noreferrer" className="hover:underline">Confidentialité</a>}
       {identity.supportPhone && <span>Assistance : {identity.supportPhone}</span>}

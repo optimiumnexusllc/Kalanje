@@ -31,14 +31,14 @@ export function StudentsPage() {
       <Card padded={false}>
         <div className="flex flex-wrap gap-3 border-b border-slate-100 p-4">
           <div className="relative min-w-60 flex-1">
-            <Search className="absolute left-3 top-2.5 size-4 text-slate-400" />
-            <input className="input pl-9" placeholder="Nom, prénom ou matricule…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Search className="absolute left-3 top-2.5 size-4 text-slate-500" />
+            <input aria-label="Rechercher un élève" className="input pl-9" placeholder="Nom, prénom ou matricule…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <select className="input w-48" value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <select aria-label="Classe" className="input w-48" value={classId} onChange={(e) => setClassId(e.target.value)}>
             <option value="">Toutes les classes</option>
             {classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          {isAdmin(user) && <select className="input w-40" value={status} onChange={(e) => setStatus(e.target.value as 'ACTIVE')}>
+          {isAdmin(user) && <select aria-label="Statut" className="input w-40" value={status} onChange={(e) => setStatus(e.target.value as 'ACTIVE')}>
             <option value="ACTIVE">Actifs</option><option value="ARCHIVED">Archivés</option>
           </select>}
         </div>
@@ -47,8 +47,8 @@ export function StudentsPage() {
             {data?.map((s) => (
               <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => nav(`/eleves/${s.id}`)}>
                 <td className="td font-mono text-xs text-slate-500">{s.matricule}</td>
-                <td className="td font-medium">{s.lastName} {s.firstName}</td>
-                <td className="td">{s.className ?? <span className="text-slate-400">—</span>}</td>
+                <td className="td font-medium"><Link to={`/eleves/${s.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{s.lastName} {s.firstName}</Link></td>
+                <td className="td">{s.className ?? <span className="text-slate-500">—</span>}</td>
                 <td className="td">{s.gender ?? '—'}</td>
                 <td className="td">{fmtDate(s.birthDate)}</td>
                 <td className="td">{s.guardianCount ? <Badge tone="green">{s.guardianCount}</Badge> : <Badge tone="amber">aucun</Badge>}</td>
@@ -154,7 +154,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             <button className="btn-secondary" onClick={download}><FileDown className="size-4" />Modèle CSV</button>
             <label className="btn-secondary cursor-pointer"><FileUp className="size-4" />Choisir un fichier<input type="file" accept=".csv,text/csv" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setCsv(await file.text()); }} /></label>
           </div>
-          <textarea className="input h-48 font-mono text-xs" placeholder="… ou collez le contenu CSV ici" value={csv} onChange={(e) => setCsv(e.target.value)} />
+          <textarea aria-label="Contenu CSV" className="input h-48 font-mono text-xs" placeholder="… ou collez le contenu CSV ici" value={csv} onChange={(e) => setCsv(e.target.value)} />
         </div>
       )}
     </Modal>
@@ -259,7 +259,7 @@ export function StudentDetailPage() {
           <Card title="Frais de scolarité">
             <div className="text-sm">
               <div className="flex justify-between"><span className="text-slate-500">Total dû</span><span>{fmtMoney(fees.data.totalDue, fees.data.currency)}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Payé</span><span className="text-emerald-600">{fmtMoney(fees.data.totalPaid, fees.data.currency)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Payé</span><span className="text-emerald-700">{fmtMoney(fees.data.totalPaid, fees.data.currency)}</span></div>
               <div className="mt-2 flex justify-between border-t pt-2 font-semibold"><span>Reste</span><span className={fees.data.overdue > 0 ? 'text-red-600' : ''}>{fmtMoney(Math.max(fees.data.balance, 0), fees.data.currency)}</span></div>
               {fees.data.overdue > 0 && <div className="mt-2 text-xs text-red-600">Dont {fmtMoney(fees.data.overdue, fees.data.currency)} en retard</div>}
               <Link to={`/frais?studentId=${s.id}`} className="btn-secondary mt-4 w-full text-xs">Enregistrer un paiement</Link>

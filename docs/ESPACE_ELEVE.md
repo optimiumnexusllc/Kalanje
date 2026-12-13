@@ -9,7 +9,7 @@ Console › Paramètres › Modules : **Espace élève** (actif par défaut). Co
 | Appellation | Espace élève, étudiant ou apprenant (par défaut selon les libellés de l’établissement) |
 | Rubriques | Cours, exercices, auto-évaluation, notes, emploi du temps, devoirs, classement (désactivé par défaut) |
 | Niveaux ouverts | Aucun coché = tous ; sinon seuls ces niveaux accèdent à l’espace |
-| Identifiant | Matricule (`lpe20260042`) ou `prenom.nom` |
+| Identifiant | Matricule (`lpe20260042`) ou `prenom.nom.code-école` (`awa.traore.lpe`) — toujours unique sur la plateforme |
 | Plage horaire | Accès limité (ex. 06:00–22:00, heure de Bamako) |
 | Partage avec les parents | Progression et résultats visibles dans le portail des parents |
 | Exercices par défaut | Tentatives, seuil de réussite, visibilité du corrigé, note retenue |

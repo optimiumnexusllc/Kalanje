@@ -120,8 +120,14 @@ export function shuffle<T>(a: T[]) {
   return r;
 }
 
-/** Identifiant de connexion d'un compte élève. */
-export function makeUsername(fmt: string, st: { matricule: string; firstName: string; lastName: string }) {
-  if (fmt === 'PRENOM_NOM') return norm(`${st.firstName}.${st.lastName}`).replace(/\s+/g, '.').slice(0, 40);
-  return st.matricule.toLowerCase();
+/**
+ * Identifiant de connexion d'un compte élève, unique sur toute la plateforme : il porte le code de
+ * l'établissement. Une instance locale, qui ne voit que ses propres comptes, ne peut donc pas créer un
+ * identifiant déjà pris par une autre école (ce qui bloquerait la synchronisation).
+ */
+export function makeUsername(fmt: string, st: { matricule: string; firstName: string; lastName: string }, schoolCode: string) {
+  const code = norm(schoolCode).replace(/\s+/g, '');
+  if (fmt === 'PRENOM_NOM') return `${norm(`${st.firstName}.${st.lastName}`).replace(/\s+/g, '.').slice(0, 40)}.${code}`;
+  const m = st.matricule.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  return m.startsWith(code) ? m : `${code}.${m}`;
 }

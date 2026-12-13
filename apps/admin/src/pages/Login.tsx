@@ -40,7 +40,7 @@ export function LoginPage() {
         <form onSubmit={submit} className="space-y-4">
           <ErrorBox error={error} />
           <p className="text-sm text-slate-600">Saisissez le code à 6 chiffres affiché par votre application d’authentification (Google Authenticator, Microsoft Authenticator, Aegis…).</p>
-          <input className="input text-center font-mono text-2xl tracking-[0.5em]" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))} />
+          <input aria-label="Code à 6 chiffres" className="input text-center font-mono text-2xl tracking-[0.5em]" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))} />
           <button className="btn-primary w-full" disabled={busy || mfaCode.length !== 6}>Valider</button>
           <button type="button" className="w-full text-sm text-slate-500 hover:underline" onClick={() => { setMfaToken(null); setMfaCode(''); }}>Annuler</button>
         </form>

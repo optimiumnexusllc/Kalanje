@@ -38,7 +38,7 @@ export function AuditPage() {
       )}
       <Card padded={false}>
         <div className="border-b border-slate-100 p-4">
-          <select className="input w-72" value={action} onChange={(e) => setAction(e.target.value)}>
+          <select aria-label="Filtrer par action" className="input w-72" value={action} onChange={(e) => setAction(e.target.value)}>
             <option value="">Toutes les actions</option>{Object.entries(ACTIONS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
@@ -47,7 +47,7 @@ export function AuditPage() {
             {data?.map((a) => (
               <tr key={a.id} className="hover:bg-slate-50">
                 <td className="td whitespace-nowrap text-xs">{fmtDateTime(a.createdAt)}</td>
-                <td className="td">{a.userName}<div className="text-xs text-slate-400">{a.userRole ? ROLE_LABEL[a.userRole] : ''}</div></td>
+                <td className="td">{a.userName}<div className="text-xs text-slate-500">{a.userRole ? ROLE_LABEL[a.userRole] : ''}</div></td>
                 <td className="td"><Badge tone={a.action.startsWith('SECURITY') ? 'red' : a.action === 'GRADE_CHANGE' || a.action === 'DELETE' || a.action === 'LOGIN_FAILED' ? 'amber' : 'gray'}>{ACTIONS[a.action] ?? a.action}</Badge></td>
                 <td className="td text-xs text-slate-500">{a.entity}</td>
                 <td className="td">{(a.before !== null || a.after !== null) && <button className="text-xs text-brand-600 hover:underline" onClick={() => setOpen(a)}>Voir</button>}</td>
@@ -200,7 +200,7 @@ function SubjectsSettings() {
       <Table head={['Couleur', 'Matière', 'Intitulé arabe', 'Code', '']}>
         {data?.map((s) => (
           <tr key={s.id}>
-            <td className="td w-20"><input type="color" value={s.color} onChange={(e) => upd.mutate({ id: s.id, color: e.target.value })} className="h-7 w-10 cursor-pointer rounded border-0" /></td>
+            <td className="td w-20"><input aria-label="Couleur de la matière" type="color" value={s.color} onChange={(e) => upd.mutate({ id: s.id, color: e.target.value })} className="h-7 w-10 cursor-pointer rounded border-0" /></td>
             <td className="td font-medium">{s.name}</td><td className="td" dir="rtl" lang="ar">{s.nameAr}</td><td className="td font-mono text-xs">{s.code}</td>
             <td className="td text-right"><button className="btn-ghost p-1.5 text-red-600" onClick={() => confirm('Supprimer cette matière ?') && del.mutate(s.id)} aria-label="Supprimer"><Trash2 className="size-4" /></button></td>
           </tr>
@@ -245,7 +245,7 @@ export function SchoolsPage() {
           <Table head={['Établissement', 'Type', 'Ville', 'Effectif', 'Statut', '']}>
             {data?.map((s) => (
               <tr key={s.id}>
-                <td className="td font-medium">{s.name}<div className="font-mono text-[11px] text-slate-400">{s.slug}</div></td><td className="td"><Badge tone="blue">{TYPE_LABEL[s.type]}</Badge></td><td className="td">{s.city}</td><td className="td">{s.studentCount}</td>
+                <td className="td font-medium">{s.name}<div className="font-mono text-[11px] text-slate-500">{s.slug}</div></td><td className="td"><Badge tone="blue">{TYPE_LABEL[s.type]}</Badge></td><td className="td">{s.city}</td><td className="td">{s.studentCount}</td>
                 <td className="td">{s.isActive ? <Badge tone="green">Actif</Badge> : <Badge>Suspendu</Badge>}</td>
                 <td className="td text-right"><button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => { setActiveSchool(s.id); qc.clear(); location.assign('/'); }}>Ouvrir</button></td>
               </tr>

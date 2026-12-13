@@ -57,7 +57,7 @@ function useCS() { return useQuery({ queryKey: ['learn-cs'], queryFn: () => api.
 function CSSelect({ value, onChange, all }: { value: string; onChange: (v: string) => void; all?: boolean }) {
   const cs = useCS();
   const groups = useMemo(() => [...new Set((cs.data ?? []).map((c) => c.className))], [cs.data]);
-  return <select className="input w-72" value={value} onChange={(e) => onChange(e.target.value)}>
+  return <select aria-label="Matière et classe" className="input w-72" value={value} onChange={(e) => onChange(e.target.value)}>
     {all && <option value="">Toutes mes matières</option>}
     {groups.map((g) => <optgroup key={g} label={g}>{cs.data!.filter((c) => c.className === g).map((c) => <option key={c.id} value={c.id}>{c.subjectName} — {c.className}</option>)}</optgroup>)}
   </select>;
@@ -132,7 +132,7 @@ function CourseEditor({ id, onClose }: { id: string; onClose: () => void }) {
           <div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold uppercase text-slate-500">Leçons</span><Badge tone={STATUS[c.status].t}>{STATUS[c.status].l}</Badge></div>
           <ol className="space-y-1">{lessons.map((l, i) => (
             <li key={l.id} className={`group flex items-center gap-1 rounded-lg px-2 py-2 text-sm ${sel === l.id ? 'bg-brand-50 font-semibold text-brand-800' : 'hover:bg-slate-50'}`}>
-              <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSel(l.id)}><span className="text-xs text-slate-400">{i + 1}.</span><span className="truncate">{l.title}</span>{!l.published && <Eye className="size-3 text-slate-300" />}</button>
+              <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSel(l.id)}><span className="text-xs text-slate-500">{i + 1}.</span><span className="truncate">{l.title}</span>{!l.published && <Eye className="size-3 text-slate-300" />}</button>
               <button className="invisible p-0.5 group-hover:visible" disabled={i === 0} onClick={() => move.mutate({ a: l, b: lessons[i - 1] })} aria-label="Monter"><ArrowUp className="size-3" /></button>
               <button className="invisible p-0.5 group-hover:visible" disabled={i === lessons.length - 1} onClick={() => move.mutate({ a: l, b: lessons[i + 1] })} aria-label="Descendre"><ArrowDown className="size-3" /></button>
             </li>))}</ol>
@@ -171,7 +171,7 @@ function LessonForm({ courseId, lesson, position, onSaved, onDeleted }: { course
           <button type="button" className={`btn-ghost px-2 py-0.5 text-xs ${preview ? 'bg-slate-100' : ''}`} onClick={() => setPreview(!preview)}><Eye className="size-3.5" />Aperçu</button>
         </div>
         {preview ? <div className="min-h-64 rounded-lg border border-slate-200 p-4 text-sm"><MarkdownLite source={f.content} /></div>
-          : <textarea className="input min-h-64 font-mono text-[13px]" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} placeholder={'## Introduction\n\nTexte de la leçon. **Gras**, *italique*, listes avec « - ».'} />}
+          : <textarea aria-label="Contenu de la leçon (Markdown)" className="input min-h-64 font-mono text-[13px]" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} placeholder={'## Introduction\n\nTexte de la leçon. **Gras**, *italique*, listes avec « - ».'} />}
       </div>
       <Field label="Vidéo (lien HTTPS, facultatif)" hint="YouTube, Vimeo ou serveur de l’établissement"><input className="input" value={f.videoUrl} onChange={(e) => setF({ ...f, videoUrl: e.target.value })} placeholder="https://…" /></Field>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.published} onChange={(e) => setF({ ...f, published: e.target.checked })} />Visible par les élèves (une fois le cours publié)</label>
@@ -293,20 +293,20 @@ function QuizEditor({ id, defaultCs, onClose }: { id: string | null; defaultCs: 
               <input className="input ml-auto w-20" type="number" step="0.5" min={0.25} value={x.points} onChange={(e) => set(i, { points: Number(e.target.value) })} aria-label="Points" /><span className="text-xs text-slate-500">pt</span>
               <button className="btn-ghost p-1" disabled={i === 0} onClick={() => { const a = [...qs]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setQs(a); }} aria-label="Monter"><ArrowUp className="size-4" /></button>
               <button className="btn-ghost p-1 text-red-600" onClick={() => setQs(qs.filter((_, j) => j !== i))} aria-label="Supprimer"><Trash2 className="size-4" /></button></div>
-            <textarea className="input" rows={2} placeholder="Énoncé de la question" value={x.prompt} onChange={(e) => set(i, { prompt: e.target.value })} />
+            <textarea aria-label="Énoncé de la question" className="input" rows={2} placeholder="Énoncé de la question" value={x.prompt} onChange={(e) => set(i, { prompt: e.target.value })} />
             {(x.type === 'SINGLE' || x.type === 'MULTIPLE') && <div className="mt-2 space-y-1.5">{x.choices.map((c, k) => {
               const good = x.type === 'SINGLE' ? x.answer === k : (x.answer as number[]).includes(k);
               return <div key={k} className="flex items-center gap-2">
                 <input type={x.type === 'SINGLE' ? 'radio' : 'checkbox'} checked={good} onChange={() => set(i, { answer: x.type === 'SINGLE' ? k : good ? (x.answer as number[]).filter((v) => v !== k) : [...(x.answer as number[]), k] })} aria-label="Bonne réponse" />
-                <input className={`input ${good ? 'border-emerald-400 bg-emerald-50/50' : ''}`} value={c} placeholder={`Choix ${String.fromCharCode(65 + k)}`} onChange={(e) => set(i, { choices: x.choices.map((v, j) => (j === k ? e.target.value : v)) })} />
-                {x.choices.length > 2 && <button className="btn-ghost p-1" onClick={() => set(i, { choices: x.choices.filter((_, j) => j !== k), answer: x.type === 'SINGLE' ? 0 : (x.answer as number[]).filter((v) => v !== k).map((v) => (v > k ? v - 1 : v)) })}><Trash2 className="size-3.5" /></button>}</div>;
+                <input aria-label="Texte du choix" className={`input ${good ? 'border-emerald-400 bg-emerald-50/50' : ''}`} value={c} placeholder={`Choix ${String.fromCharCode(65 + k)}`} onChange={(e) => set(i, { choices: x.choices.map((v, j) => (j === k ? e.target.value : v)) })} />
+                {x.choices.length > 2 && <button className="btn-ghost p-1" aria-label="Supprimer ce choix" onClick={() => set(i, { choices: x.choices.filter((_, j) => j !== k), answer: x.type === 'SINGLE' ? 0 : (x.answer as number[]).filter((v) => v !== k).map((v) => (v > k ? v - 1 : v)) })}><Trash2 className="size-3.5" /></button>}</div>;
             })}{x.choices.length < 8 && <button className="text-xs font-medium text-brand-700" onClick={() => set(i, { choices: [...x.choices, ''] })}>+ Ajouter un choix</button>}<p className="text-xs text-slate-500">Cochez la ou les bonnes réponses.</p></div>}
             {x.type === 'TRUE_FALSE' && <div className="mt-2 flex gap-2">{[true, false].map((v) => <button key={String(v)} className={`rounded-lg border px-4 py-1.5 text-sm ${x.answer === v ? 'border-emerald-500 bg-emerald-50 font-semibold' : 'border-slate-200'}`} onClick={() => set(i, { answer: v })}>{v ? 'Vrai' : 'Faux'}</button>)}</div>}
             {x.type === 'NUMERIC' && <div className="mt-2 flex gap-3"><Field label="Réponse"><input className="input w-36" type="number" step="any" value={(x.answer as { value: number }).value} onChange={(e) => set(i, { answer: { ...(x.answer as object), value: Number(e.target.value) } })} /></Field>
               <Field label="Tolérance ±"><input className="input w-28" type="number" step="any" min={0} value={(x.answer as { tolerance?: number }).tolerance ?? 0} onChange={(e) => set(i, { answer: { ...(x.answer as object), tolerance: Number(e.target.value) } })} /></Field></div>}
             {x.type === 'SHORT_TEXT' && <Field label="Réponses acceptées (une par ligne ; majuscules et accents ignorés)" className="mt-2"><textarea className="input" rows={2} value={(x.answer as string[]).join('\n')} onChange={(e) => set(i, { answer: e.target.value.split('\n') })} /></Field>}
-            <div className="mt-2 grid gap-2 sm:grid-cols-2"><input className="input" placeholder="Explication du corrigé (facultatif)" value={x.explanation} onChange={(e) => set(i, { explanation: e.target.value })} />
-              <input className="input" placeholder="Compétence visée (ex. Calculer une image)" value={x.competency ?? ''} onChange={(e) => set(i, { competency: e.target.value })} /></div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2"><input aria-label="Explication du corrigé" className="input" placeholder="Explication du corrigé (facultatif)" value={x.explanation} onChange={(e) => set(i, { explanation: e.target.value })} />
+              <input aria-label="Compétence visée" className="input" placeholder="Compétence visée (ex. Calculer une image)" value={x.competency ?? ''} onChange={(e) => set(i, { competency: e.target.value })} /></div>
           </li>))}</ol>
         <div className="flex flex-wrap gap-2">{(Object.keys(QTYPE) as QType[]).map((t) => <button key={t} className="btn-secondary py-1.5 text-sm" onClick={() => setQs([...qs, blank(t)])}><Plus className="size-4" />{QTYPE[t]}</button>)}</div>
         <ErrorBox error={save.error} />
@@ -325,18 +325,18 @@ function QuizResults({ quiz, onClose }: { quiz: Quiz; onClose: () => void }) {
   const data = r.data;
   return (
     <Modal open onClose={onClose} wide title={`Résultats — ${quiz.title}`}
-      footer={<><select className="input mr-auto w-48" value={period} onChange={(e) => setPeriod(e.target.value)}><option value="">Période en cours</option>{year?.periods.filter((p) => !p.isClosed).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      footer={<><select aria-label="Période du carnet de notes" className="input mr-auto w-48" value={period} onChange={(e) => setPeriod(e.target.value)}><option value="">Période en cours</option>{year?.periods.filter((p) => !p.isClosed).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <button className="btn-secondary" onClick={() => data && downloadCsv(`resultats-${quiz.title}.csv`, ['Élève', 'Matricule', 'Tentatives', 'Note retenue (%)'], data.students.map((s) => [s.name, s.matricule, s.attempts, s.percent ?? '']))}><FileDown className="size-4" />CSV</button>
         <button className="btn-primary" disabled={toGrades.isPending} onClick={() => toGrades.mutate()}>Reporter dans le carnet de notes (/20)</button></>}>
       {!data ? <Spinner /> : (
         <div className="grid gap-5 lg:grid-cols-2">
           <div><h3 className="mb-2 text-sm font-semibold">Par élève</h3>
             <div className="max-h-96 overflow-y-auto rounded-lg border border-slate-200"><table className="w-full text-sm"><tbody className="divide-y divide-slate-100">{data.students.map((s) => (
-              <tr key={s.studentId}><td className="td">{s.name}{s.inProgress && <span className="ml-1 text-xs text-amber-600">(en cours)</span>}</td><td className="td text-center text-xs text-slate-500">{s.attempts} essai(s)</td>
+              <tr key={s.studentId}><td className="td">{s.name}{s.inProgress && <span className="ml-1 text-xs text-amber-700">(en cours)</span>}</td><td className="td text-center text-xs text-slate-500">{s.attempts} essai(s)</td>
                 <td className="td text-right font-semibold tabular-nums">{s.percent == null ? <span className="text-slate-300">—</span> : <span className={s.percent >= (quiz.settings.passPercent ?? 50) ? 'text-emerald-700' : 'text-red-600'}>{s.percent} %</span>}</td></tr>))}</tbody></table></div></div>
           <div><h3 className="mb-2 text-sm font-semibold">Par question — repérez les notions à retravailler</h3>
             <ol className="space-y-2">{data.questions.map((x, i) => (
-              <li key={x.id} className="rounded-lg border border-slate-200 p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className="truncate"><b>{i + 1}.</b> {x.prompt}</span><b className={x.successRate == null ? 'text-slate-400' : x.successRate >= 50 ? 'text-emerald-700' : 'text-red-600'}>{x.successRate == null ? '—' : `${x.successRate} %`}</b></div>
+              <li key={x.id} className="rounded-lg border border-slate-200 p-3"><div className="flex items-center justify-between gap-2 text-sm"><span className="truncate"><b>{i + 1}.</b> {x.prompt}</span><b className={x.successRate == null ? 'text-slate-500' : x.successRate >= 50 ? 'text-emerald-700' : 'text-red-600'}>{x.successRate == null ? '—' : `${x.successRate} %`}</b></div>
                 <div className="mt-1.5 h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${(x.successRate ?? 0) >= 50 ? 'bg-emerald-500' : 'bg-red-500'}`} style={{ width: `${x.successRate ?? 0}%` }} /></div>
                 {x.competency && <div className="mt-1 text-xs text-slate-500">{x.competency}</div>}</li>))}</ol></div>
         </div>
@@ -385,15 +385,35 @@ function AccountsTab() {
   const toggle = useMutation({ mutationFn: (a: { id: string; isActive: boolean }) => api.patch(`/student-accounts/${a.id}`, { isActive: a.isActive }), onSuccess: () => qc.invalidateQueries({ queryKey: ['student-accounts'] }) });
   const without = (q.data ?? []).filter((x) => !x.account);
   const print = () => {
+    if (!creds) return;
+    // Fenêtre vide de même origine : tout est construit par le DOM (textContent), jamais par HTML interpolé,
+    // pour qu'un nom d'élève piégé ne puisse pas exécuter de script avec la session de l'administration.
     const w = window.open('', '_blank');
-    if (!w || !creds) return;
-    w.document.write(`<html><head><title>Accès élèves</title><style>body{font-family:system-ui;margin:24px}.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}.c{border:1px dashed #94a3b8;border-radius:10px;padding:12px}b{font-family:monospace;font-size:15px}</style></head><body><h2>Accès à l’espace élève</h2><div class="g">${creds.map((c) => `<div class="c">${c.name}<br><small>${c.className ?? ''}</small><br>Identifiant : <b>${c.username}</b><br>Mot de passe : <b>${c.password}</b><br><small>À changer à la première connexion.</small></div>`).join('')}</div></body></html>`);
-    w.document.close(); w.print();
+    if (!w) return;
+    const d = w.document;
+    d.title = 'Accès élèves';
+    const style = d.createElement('style');
+    style.textContent = 'body{font-family:system-ui;margin:24px}.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}.c{border:1px dashed #94a3b8;border-radius:10px;padding:12px}b{font-family:monospace;font-size:15px}small{color:#475569}';
+    d.head.appendChild(style);
+    const h = d.createElement('h2'); h.textContent = 'Accès à l’espace élève'; d.body.appendChild(h);
+    const grid = d.createElement('div'); grid.className = 'g'; d.body.appendChild(grid);
+    const line = (parent: HTMLElement, label: string, value: string, bold = false) => {
+      const div = d.createElement('div'); div.append(label);
+      const v = d.createElement(bold ? 'b' : 'small'); v.textContent = value; div.append(v); parent.append(div);
+    };
+    for (const c of creds) {
+      const card = d.createElement('div'); card.className = 'c';
+      line(card, '', c.name); line(card, '', c.className ?? '');
+      line(card, 'Identifiant : ', c.username, true); line(card, 'Mot de passe : ', c.password ?? '', true);
+      line(card, '', 'À changer à la première connexion.');
+      grid.append(card);
+    }
+    w.print();
   };
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <select className="input w-56" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select aria-label="Classe" className="input w-56" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <button className="btn-primary ml-auto" disabled={!without.length || gen.isPending} onClick={() => gen.mutate({ studentIds: without.map((x) => x.studentId) })}><KeyRound className="size-4" />Créer les accès manquants ({without.length})</button>
       </div>
       <Card padded={false}>
@@ -401,7 +421,7 @@ function AccountsTab() {
           <table className="w-full text-sm"><thead className="bg-slate-50/60"><tr><th className="th">Élève</th><th className="th">Identifiant</th><th className="th">Dernière connexion</th><th className="th">État</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-slate-100">{q.data.map((s) => (
               <tr key={s.studentId}><td className="td font-medium">{s.name}<div className="text-xs font-normal text-slate-500">{s.matricule}</div></td>
-                <td className="td font-mono text-xs">{s.account?.username ?? <span className="font-sans text-slate-400">—</span>}</td>
+                <td className="td font-mono text-xs">{s.account?.username ?? <span className="font-sans text-slate-500">—</span>}</td>
                 <td className="td text-slate-500">{s.account ? (s.account.lastLoginAt ? fmtDateTime(s.account.lastLoginAt) : <Badge tone="amber">jamais</Badge>) : ''}</td>
                 <td className="td">{s.account ? (s.account.isActive ? <Badge tone="green">Actif</Badge> : <Badge tone="red">Suspendu</Badge>) : <Badge>Sans accès</Badge>}</td>
                 <td className="td"><div className="flex justify-end gap-1">{s.account ? <>
@@ -451,7 +471,7 @@ function SettingsTab() {
               const on = (f.levels ?? []).includes(l);
               return <button key={l} className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-800' : 'border-slate-200'}`} onClick={() => setF({ ...f, levels: on ? (f.levels ?? []).filter((x) => x !== l) : [...(f.levels ?? []), l] })}>{l}</button>;
             })}</div></Field>
-            <Field label="Identifiant de connexion"><select className="input" value={f.usernameFormat ?? 'MATRICULE'} onChange={(e) => setF({ ...f, usernameFormat: e.target.value })}><option value="MATRICULE">Matricule (ex. lpe20260042)</option><option value="PRENOM_NOM">prénom.nom (ex. awa.traore)</option></select></Field>
+            <Field label="Identifiant de connexion"><select className="input" value={f.usernameFormat ?? 'MATRICULE'} onChange={(e) => setF({ ...f, usernameFormat: e.target.value })}><option value="MATRICULE">Matricule (ex. lpe20260042)</option><option value="PRENOM_NOM">prénom.nom.école (ex. awa.traore.lpe)</option></select></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.accessHours} onChange={(e) => setF({ ...f, accessHours: e.target.checked ? { from: '06:00', to: '22:00' } : null })} />Limiter l’accès à une plage horaire (heure de Bamako)</label>
             {f.accessHours && <div className="flex items-center gap-2 pl-6 text-sm">de <input type="time" className="input w-28" value={f.accessHours.from} onChange={(e) => setF({ ...f, accessHours: { ...f.accessHours!, from: e.target.value } })} /> à <input type="time" className="input w-28" value={f.accessHours.to} onChange={(e) => setF({ ...f, accessHours: { ...f.accessHours!, to: e.target.value } })} /></div>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.shareWithParents ?? true} onChange={(e) => setF({ ...f, shareWithParents: e.target.checked })} />Les parents voient la progression et les résultats aux exercices</label>
@@ -461,7 +481,7 @@ function SettingsTab() {
         <Card title="Rubriques">
           <ul className="divide-y divide-slate-100">{FEATURES.map(([k, l, d]) => (
             <li key={k} className="flex items-center gap-3 py-2.5"><div className="min-w-0 flex-1"><div className="text-sm font-medium">{l}</div>{d && <div className="text-xs text-slate-500">{d}</div>}</div>
-              <button type="button" role="switch" aria-checked={features[k as keyof typeof features]} onClick={() => setF({ ...f, features: { ...features, [k]: !features[k as keyof typeof features] } })} className={`relative h-6 w-11 rounded-full transition ${features[k as keyof typeof features] ? 'bg-brand-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition ${features[k as keyof typeof features] ? 'left-[22px]' : 'left-0.5'}`} /></button></li>))}</ul>
+              <button type="button" role="switch" aria-checked={features[k as keyof typeof features]} aria-label={l} onClick={() => setF({ ...f, features: { ...features, [k]: !features[k as keyof typeof features] } })} className={`relative h-6 w-11 rounded-full transition ${features[k as keyof typeof features] ? 'bg-brand-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition ${features[k as keyof typeof features] ? 'left-[22px]' : 'left-0.5'}`} /></button></li>))}</ul>
         </Card>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
@@ -475,7 +495,7 @@ function SettingsTab() {
         </Card>
         <Card title="Échelle d’auto-évaluation">
           <div className="space-y-2">{scale.map((s, i) => <div key={i} className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-lg text-sm font-bold text-white" style={{ background: ['#ef4444', '#f59e0b', '#22c55e', '#0ea5e9'][i] }}>{i + 1}</span>
-            <input className="input" value={s} onChange={(e) => setF({ ...f, selfScale: scale.map((x, j) => (j === i ? e.target.value : x)) })} /></div>)}</div>
+            <input aria-label="Libellé du niveau" className="input" value={s} onChange={(e) => setF({ ...f, selfScale: scale.map((x, j) => (j === i ? e.target.value : x)) })} /></div>)}</div>
         </Card>
       </div>
       <ErrorBox error={save.error} />

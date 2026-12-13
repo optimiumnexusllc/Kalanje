@@ -69,7 +69,7 @@ paymentsAdminRouter.post('/gateways', async (req, res) => {
   checkOptions(b.connector, b.mode, b.settings.options);
   const [g] = await db.insert(paymentGateways).values({
     schoolId: sid, connector: b.connector, label: b.label, enabled: b.enabled, mode: b.mode, settings: b.settings,
-    credentialsEnc: mergeCredentials(null, b.credentials as Record<string, string>), webhookSecret: newWebhookSecret(), createdBy: me(req).id,
+    credentialsEnc: mergeCredentials(null, b.credentials as Record<string, string>, b.connector), webhookSecret: newWebhookSecret(), createdBy: me(req).id,
   }).returning();
   await audit(req, { action: 'CREATE', entity: 'payment_gateway', entityId: g.id, after: { connector: g.connector, label: g.label, mode: g.mode } });
   res.status(201).json(publicGateway(g));
@@ -131,7 +131,7 @@ paymentsAdminRouter.post('/gateways/:id/test', async (req, res) => {
 /** Aperçu de ce que voient les familles : moyens proposés et frais appliqués. */
 paymentsAdminRouter.get('/preview', async (req, res) => {
   const amount = Number(req.query.amount ?? 50_000) || 50_000;
-  const offer = await offerFor(schoolScope(req));
+  const offer = await offerFor(schoolScope(req), { includeSandbox: true });
   res.json(offer.map((o) => ({ ...o, fees: computeFees(amount, { feePolicy: o.feePolicy as 'ABSORB' | 'PASS', feePercent: o.feePercent, feeFixed: o.feeFixed }) })));
 });
 
@@ -319,7 +319,7 @@ paymentsPublicRouter.post('/simulator/:ref', express.urlencoded({ extended: fals
   const [o] = await adminDb.select().from(onlinePayments).where(and(eq(onlinePayments.reference, ref), eq(onlinePayments.connector, 'SIMULATOR')));
   if (!o) throw notFound();
   const [g] = o.gatewayId ? await adminDb.select().from(paymentGateways).where(eq(paymentGateways.id, o.gatewayId)) : [];
-  if (!g || g.mode !== 'sandbox') throw forbidden();
+  if (!g || g.mode !== 'sandbox' || !config.paymentSandboxForFamilies) throw forbidden();
   if (o.status === 'PENDING') {
     await adminDb.update(onlinePayments).set({ providerData: { ...o.providerData, simulated: decision } }).where(eq(onlinePayments.id, o.id));
     await handleWebhook(g.id, g.webhookSecret, Buffer.from(JSON.stringify({ reference: ref })), {});

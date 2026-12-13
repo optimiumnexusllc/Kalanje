@@ -23,7 +23,7 @@ export function ClassesPage() {
     <>
       <PageHeader title="Classes" subtitle={`${data?.length ?? 0} classe(s)`}
         actions={<>
-          <select className="input w-40" value={yid ?? ''} onChange={(e) => setYearId(e.target.value)}>
+          <select aria-label="Année scolaire" className="input w-40" value={yid ?? ''} onChange={(e) => setYearId(e.target.value)}>
             {years.data?.map((y) => <option key={y.id} value={y.id}>{y.label}{y.isCurrent ? ' (en cours)' : ''}</option>)}
           </select>
           {isAdmin(user) && <button className="btn-primary" onClick={() => setCreating(true)}><Plus className="size-4" />Nouvelle classe</button>}
@@ -124,8 +124,8 @@ function RosterTab({ c, admin }: { c: ClassDetail; admin: boolean }) {
       <Table head={[admin ? <input type="checkbox" checked={sel.length === c.students.length && c.students.length > 0} onChange={(e) => setSel(e.target.checked ? c.students.map((s) => s.id) : [])} /> : '', 'N°', 'Matricule', 'Nom', 'Sexe']}>
         {c.students.map((s, i) => (
           <tr key={s.id} className="hover:bg-slate-50">
-            <td className="td w-8">{admin && <input type="checkbox" checked={sel.includes(s.id)} onChange={(e) => setSel(e.target.checked ? [...sel, s.id] : sel.filter((x) => x !== s.id))} />}</td>
-            <td className="td w-12 text-slate-400">{i + 1}</td>
+            <td className="td w-8">{admin && <input aria-label="Sélectionner l’élève" type="checkbox" checked={sel.includes(s.id)} onChange={(e) => setSel(e.target.checked ? [...sel, s.id] : sel.filter((x) => x !== s.id))} />}</td>
+            <td className="td w-12 text-slate-500">{i + 1}</td>
             <td className="td font-mono text-xs">{s.matricule}</td>
             <td className="td font-medium"><Link to={`/eleves/${s.id}`} className="hover:text-brand-600">{s.lastName} {s.firstName}</Link></td>
             <td className="td">{s.gender}</td>

@@ -63,9 +63,9 @@ export function LoginPage() {
           <button className="btn-primary w-full py-3 text-base" disabled={busy}>{mode === 'login' ? <><LogIn className="size-5" />Se connecter</> : mode === 'forgot' ? 'Recevoir un code' : 'Valider'}</button>
           <button type="button" className="w-full text-center text-sm text-brand-600" onClick={() => { setMode(mode === 'login' ? 'forgot' : 'login'); setError(null); setInfo(''); }}>{mode === 'login' ? 'Mot de passe oublié ?' : 'Retour'}</button>
         </form>
-        <p className="mt-6 text-center text-xs text-slate-400">Vos identifiants vous sont remis par l’établissement.</p>
+        <p className="mt-6 text-center text-xs text-slate-500">Vos identifiants vous sont remis par l’établissement.</p>
         {(theme.identity.supportPhone || theme.identity.privacyUrl || (theme.identity.showPoweredBy && theme.identity.productName !== 'Kalanjɛ')) && (
-          <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-slate-400">
+          <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
             {theme.identity.supportPhone && <a href={`tel:${theme.identity.supportPhone.replace(/\s/g, '')}`} className="hover:underline">Assistance : {theme.identity.supportPhone}</a>}
             {theme.identity.privacyUrl && <a href={theme.identity.privacyUrl} target="_blank" rel="noreferrer" className="hover:underline">Confidentialité</a>}
             {theme.identity.showPoweredBy && theme.identity.productName !== 'Kalanjɛ' && <span>Propulsé par Kalanjɛ</span>}
@@ -134,7 +134,7 @@ export function ProfilePage() {
           {children.map((c, i) => (
             <div key={c.id} className="flex items-center gap-3 rounded-lg bg-slate-50 p-2.5">
               <ChildAvatar child={c} index={i} />
-              <div className="min-w-0 flex-1 text-sm"><div className="font-medium">{c.firstName} {c.lastName} <span className="font-normal text-slate-400">· {REL_LABEL[c.relationship]}</span></div><div className="truncate text-xs text-slate-500">{c.className} · {c.school.name}</div></div>
+              <div className="min-w-0 flex-1 text-sm"><div className="font-medium">{c.firstName} {c.lastName} <span className="font-normal text-slate-500">· {REL_LABEL[c.relationship]}</span></div><div className="truncate text-xs text-slate-500">{c.className} · {c.school.name}</div></div>
             </div>
           ))}
         </div>
@@ -146,7 +146,7 @@ export function ProfilePage() {
         <h2 className="mb-3 font-semibold">Recevoir les alertes</h2>
         {([['push', 'Notifications sur le téléphone (application)'], ['sms', 'SMS pour les absences, notes et urgences'], ['email', 'E-mail']] as const).map(([k, l]) => (
           <label key={k} className="flex items-center justify-between py-2 text-sm">{l}
-            <button type="button" role="switch" aria-checked={prefs[k]} onClick={() => toggle(k)} className={`relative h-6 w-11 rounded-full transition ${prefs[k] ? 'bg-brand-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition ${prefs[k] ? 'left-[22px]' : 'left-0.5'}`} /></button>
+            <button type="button" role="switch" aria-checked={prefs[k]} aria-label={l} onClick={() => toggle(k)} className={`relative h-6 w-11 rounded-full transition ${prefs[k] ? 'bg-brand-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition ${prefs[k] ? 'left-[22px]' : 'left-0.5'}`} /></button>
           </label>
         ))}
       </div>
@@ -220,7 +220,7 @@ export function NotificationsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2"><span className={`truncate text-sm ${!n.readAt ? 'font-semibold' : 'font-medium'}`}>{n.title}</span>{child && <span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">{child.firstName}</span>}</span>
                     <span className="block text-sm text-slate-600">{n.body}</span>
-                    <span className="text-xs text-slate-400">{fmtDateTime(n.createdAt)}</span>
+                    <span className="text-xs text-slate-500">{fmtDateTime(n.createdAt)}</span>
                   </span>
                   {!n.readAt && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-600" />}
                 </button>
@@ -252,7 +252,7 @@ export function MessagesPage() {
               <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={() => setSel(c.id)}>
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700">{c.staffName?.[0]}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex justify-between gap-2"><span className={`truncate text-sm ${c.unread ? 'font-semibold' : 'font-medium'}`}>{c.staffName}</span><span className="shrink-0 text-xs text-slate-400">{fmtDate(c.lastMessageAt, { day: 'numeric', month: 'short' })}</span></span>
+                  <span className="flex justify-between gap-2"><span className={`truncate text-sm ${c.unread ? 'font-semibold' : 'font-medium'}`}>{c.staffName}</span><span className="shrink-0 text-xs text-slate-500">{fmtDate(c.lastMessageAt, { day: 'numeric', month: 'short' })}</span></span>
                   <span className="block truncate text-xs text-slate-500">{c.subject} · {c.studentName}</span>
                   <span className="block truncate text-sm text-slate-600">{c.lastMessage}</span>
                 </span>
@@ -284,14 +284,14 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
             <div className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm shadow-sm ${m.mine ? 'rounded-br-sm bg-brand-600 text-white' : 'rounded-bl-sm bg-white'}`}>
               {!m.mine && <div className="mb-0.5 text-xs font-medium text-brand-700">{m.senderName}</div>}
               <div className="whitespace-pre-line">{m.body}</div>
-              <div className={`mt-1 text-right text-[10px] ${m.mine ? 'text-white/70' : 'text-slate-400'}`}>{fmtDateTime(m.createdAt)}</div>
+              <div className={`mt-1 text-right text-[10px] ${m.mine ? 'text-white/70' : 'text-slate-500'}`}>{fmtDateTime(m.createdAt)}</div>
             </div>
           </div>
         ))}
         <div ref={end} />
       </div>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (body.trim()) send.mutate(); }}>
-        <input className="input py-2.5" placeholder="Votre message…" value={body} onChange={(e) => setBody(e.target.value)} />
+        <input aria-label="Votre message" className="input py-2.5" placeholder="Votre message…" value={body} onChange={(e) => setBody(e.target.value)} />
         <button className="btn-primary" disabled={!body.trim() || send.isPending} aria-label="Envoyer"><Send className="size-4" /></button>
       </form>
     </div>

@@ -12,6 +12,8 @@ type Options = { methods: Method[]; balance: number; currency: string; items: { 
 export type OnlinePayment = { id: string; reference: string; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'; method: string; amount: number; fees: number; total: number; checkoutUrl: string | null; instructions: string | null; failureReason: string | null; paymentId: string | null; createdAt: string };
 
 const feeOf = (m: Method | undefined, amount: number) => (m && m.feePolicy === 'PASS' ? Math.ceil(amount * m.feePercent / 100 + m.feeFixed) : 0);
+/** Défense en profondeur : seules les pages http(s) ou internes sont ouvertes (jamais javascript:, data:…). */
+export const safeUrl = (u: string | null | undefined): u is string => !!u && (/^https?:\/\//i.test(u) || (u.startsWith('/') && !u.startsWith('//')));
 const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
 export function PayOnlineDialog({ childId, childName, open, onClose }: { childId: string; childName: string; open: boolean; onClose: () => void }) {
@@ -33,14 +35,14 @@ export function PayOnlineDialog({ childId, childName, open, onClose }: { childId
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['online-payments', childId] });
       if (r.status === 'FAILED') return;
-      if (r.checkoutUrl) { window.location.assign(r.checkoutUrl); return; }
+      if (safeUrl(r.checkoutUrl)) { window.location.assign(r.checkoutUrl); return; }
       setPending(r);
     },
   });
   const canPay = !!method && amount >= (method?.minAmount ?? 0) && amount > 0 && amount <= max && (!method?.maxAmount || amount <= method.maxAmount);
   return (
     <Modal open={open} onClose={onClose} title={`Payer en ligne — ${childName}`}>
-      {pending ? <PendingPush op={pending} onDone={onClose} /> : !q.data ? <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-slate-400" /></div> : !q.data.methods.length ? (
+      {pending ? <PendingPush op={pending} onDone={onClose} /> : !q.data ? <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-slate-500" /></div> : !q.data.methods.length ? (
         <p className="text-sm text-slate-600">L’établissement n’a pas encore activé le paiement en ligne. Vous pouvez régler à l’économat.</p>
       ) : (
         <div className="space-y-5">
@@ -65,11 +67,11 @@ export function PayOnlineDialog({ childId, childName, open, onClose }: { childId
                 <button key={`${m.gatewayId}-${m.method}`} onClick={() => setMethod(m)} className={`flex items-center gap-2 rounded-xl border p-3 text-left transition ${method?.method === m.method ? 'ring-2' : 'border-slate-200 hover:border-slate-300'}`}
                   style={method?.method === m.method ? { borderColor: m.color, boxShadow: `0 0 0 2px ${m.color}33` } : undefined}>
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg text-xs font-bold text-white" style={{ background: m.color }}>{initials(m.label)}</span>
-                  <span className="min-w-0"><span className="block text-sm font-semibold">{m.label}{m.sandbox && <span className="ml-1 text-[10px] text-amber-600">TEST</span>}</span><span className="block truncate text-[11px] text-slate-500">{m.hint}</span></span>
+                  <span className="min-w-0"><span className="block text-sm font-semibold">{m.label}{m.sandbox && <span className="ml-1 text-[10px] text-amber-700">TEST</span>}</span><span className="block truncate text-[11px] text-slate-500">{m.hint}</span></span>
                 </button>))}
             </div>
             {method && method.method !== 'CARD' && method.method !== 'BANK' && <label className="mt-3 block text-sm text-slate-600">Numéro {method.label}
-              <span className="mt-1 flex items-center gap-2"><Smartphone className="size-4 text-slate-400" /><input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+223 …" /></span></label>}
+              <span className="mt-1 flex items-center gap-2"><Smartphone className="size-4 text-slate-500" /><input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+223 …" /></span></label>}
           </div>
           <div className="rounded-xl bg-slate-50 p-4 text-sm">
             <div className="flex justify-between"><span className="text-slate-600">Montant</span><span className="tabular-nums">{fmtMoney(amount)}</span></div>
@@ -79,7 +81,7 @@ export function PayOnlineDialog({ childId, childName, open, onClose }: { childId
           <ErrorBox error={pay.error ?? (pay.data?.status === 'FAILED' ? new Error(pay.data.failureReason ?? 'Paiement impossible') : null)} />
           <button className="btn-primary w-full justify-center py-3 text-base" disabled={!canPay || pay.isPending} onClick={() => pay.mutate()}>
             {pay.isPending ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />}Payer {fmtMoney(amount + fees)}</button>
-          <p className="flex items-start gap-2 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0 text-emerald-600" />Vous confirmez sur la page sécurisée de l’opérateur. Kalanjɛ ne voit jamais votre code secret ; le reçu est émis dès que l’opérateur confirme le paiement.</p>
+          <p className="flex items-start gap-2 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0 text-emerald-700" />Vous confirmez sur la page sécurisée de l’opérateur. Kalanjɛ ne voit jamais votre code secret ; le reçu est émis dès que l’opérateur confirme le paiement.</p>
         </div>
       )}
     </Modal>
@@ -94,7 +96,7 @@ function PendingPush({ op, onDone }: { op: OnlinePayment; onDone: () => void }) 
   if (cur.status !== 'PENDING') return <PaymentOutcome op={cur} onClose={onDone} />;
   return (
     <div className="space-y-4 py-4 text-center">
-      <div className="mx-auto grid size-16 place-items-center rounded-full bg-amber-50"><Smartphone className="size-8 animate-pulse text-amber-600" /></div>
+      <div className="mx-auto grid size-16 place-items-center rounded-full bg-amber-50"><Smartphone className="size-8 animate-pulse text-amber-700" /></div>
       <p className="font-semibold">Validez la demande sur votre téléphone</p>
       <p className="text-sm text-slate-600">{op.instructions}</p>
       <button className="btn-secondary" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending && <Loader2 className="size-4 animate-spin" />}J’ai validé</button>
@@ -108,7 +110,7 @@ export function PaymentOutcome({ op, onClose }: { op: OnlinePayment; onClose?: (
   return (
     <div className={`rounded-2xl p-5 ${ok ? 'bg-emerald-50' : 'bg-red-50'}`}>
       <div className="flex items-start gap-3">
-        {ok ? <CheckCircle2 className="size-7 shrink-0 text-emerald-600" /> : <CircleX className="size-7 shrink-0 text-red-600" />}
+        {ok ? <CheckCircle2 className="size-7 shrink-0 text-emerald-700" /> : <CircleX className="size-7 shrink-0 text-red-600" />}
         <div className="min-w-0 flex-1">
           <div className="font-semibold text-slate-900">{ok ? `Paiement confirmé : ${fmtMoney(op.amount)}` : op.status === 'CANCELLED' ? 'Paiement annulé' : op.status === 'EXPIRED' ? 'Demande expirée' : 'Paiement non abouti'}</div>
           <div className="text-sm text-slate-600">{ok ? 'Le reçu officiel a été émis et un SMS de confirmation vous est envoyé.' : op.failureReason ?? 'Aucun montant n’a été débité. Vous pouvez réessayer.'}</div>
@@ -144,6 +146,6 @@ export function PaymentReturn({ reference, onSettled }: { reference: string; onS
   }, [tries]);
   const clear = useMemo(() => () => { const u = new URL(location.href); u.searchParams.delete('paiement'); u.searchParams.delete('annule'); history.replaceState(null, '', u); setOp(null); setTries(100); }, []);
   if (!op) return tries >= 99 ? null : <div className="card mb-4 flex items-center gap-3 p-4 text-sm"><Loader2 className="size-4 animate-spin" />Vérification de votre paiement auprès de l’opérateur…</div>;
-  if (op.status === 'PENDING') return <div className="card mb-4 flex items-center gap-3 p-4 text-sm"><Loader2 className="size-4 animate-spin text-amber-600" />Paiement en cours de confirmation par l’opérateur (réf. {op.reference})…</div>;
+  if (op.status === 'PENDING') return <div className="card mb-4 flex items-center gap-3 p-4 text-sm"><Loader2 className="size-4 animate-spin text-amber-700" />Paiement en cours de confirmation par l’opérateur (réf. {op.reference})…</div>;
   return <div className="mb-4"><PaymentOutcome op={op} onClose={clear} /></div>;
 }
