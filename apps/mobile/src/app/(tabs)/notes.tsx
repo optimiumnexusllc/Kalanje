@@ -51,7 +51,7 @@ export default function Notes() {
                   <View style={{ flex: 1 }}>
                     <T bold numberOfLines={1}>{s.subjectName}</T>
                     {s.subjectNameAr && <T muted size={13} style={{ writingDirection: 'rtl' }}>{s.subjectNameAr}</T>}
-                    <View style={{ height: 5, backgroundColor: '#f1f5f9', borderRadius: 3, marginTop: 6 }}><View style={{ height: 5, borderRadius: 3, width: `${((s.average ?? 0) / g.scale) * 100}%`, backgroundColor: s.color }} /></View>
+                    <View style={{ height: 5, backgroundColor: C.track, borderRadius: 3, marginTop: 6 }}><View style={{ height: 5, borderRadius: 3, width: `${((s.average ?? 0) / g.scale) * 100}%`, backgroundColor: s.color }} /></View>
                     <T muted size={11} style={{ marginTop: 3 }}>coef {s.coefficient} · classe {fmtNum(s.classAverage)}</T>
                   </View>
                   <T size={18} bold style={{ color: gradeColor(s.average, g.scale) }}>{fmtNum(s.average)}</T>

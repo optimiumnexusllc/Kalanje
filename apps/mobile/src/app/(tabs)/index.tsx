@@ -31,7 +31,7 @@ function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
           </View>
         </View>
         {s.alerts.map((a, i) => (
-          <View key={i} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: a.level === 'danger' ? '#fef2f2' : '#fffbeb', padding: 8, borderRadius: 8 }}>
+          <View key={i} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: a.level === 'danger' ? C.dangerBg : C.warnBg, padding: 8, borderRadius: 8 }}>
             <Ionicons name="warning-outline" size={14} color={a.level === 'danger' ? C.red : C.amber} />
             <T size={12} style={{ color: a.level === 'danger' ? C.red : C.amber, fontWeight: '600' }}>{a.message}</T>
           </View>

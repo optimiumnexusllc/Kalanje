@@ -29,7 +29,7 @@ export default function Notifications() {
       {q.isLoading ? <Loader /> : !q.data?.items.length ? <Empty text="Aucune notification." icon="notifications-outline" /> : q.data.items.map((n) => {
         const child = children.find((c) => c.id === n.studentId);
         return (
-          <Card key={n.id} onPress={() => open(n)} style={{ flexDirection: 'row', gap: 10, ...(n.readAt ? {} : { backgroundColor: C.brand50, borderColor: '#c7d2fe' }) }}>
+          <Card key={n.id} onPress={() => open(n)} style={{ flexDirection: 'row', gap: 10, ...(n.readAt ? {} : { backgroundColor: C.brand50, borderColor: C.highlightBorder }) }}>
             <T size={20}>{ICON[n.type] ?? '🔔'}</T>
             <View style={{ flex: 1 }}>
               <T bold={!n.readAt}>{n.title}</T>

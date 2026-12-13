@@ -43,7 +43,7 @@ export default function Absences() {
         <>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {[[d.summary.absences, 'absences'], [d.summary.lates, 'retards'], [d.summary.toJustify, 'à justifier']].map(([v, l]) => (
-              <Card key={l} style={{ flex: 1, alignItems: 'center', ...(l === 'à justifier' && v ? { backgroundColor: '#fffbeb', borderColor: '#fcd34d' } : {}) }}><T size={22} bold>{v}</T><T muted size={12}>{l}</T></Card>
+              <Card key={l} style={{ flex: 1, alignItems: 'center', ...(l === 'à justifier' && v ? { backgroundColor: C.warnBg, borderColor: C.warnBorder } : {}) }}><T size={22} bold>{v}</T><T muted size={12}>{l}</T></Card>
             ))}
           </View>
           {!d.items.length ? <Empty text="Aucune absence ni retard. Bravo !" /> : d.items.map((a) => (
@@ -68,7 +68,7 @@ export default function Absences() {
             <ErrorText error={m.error} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {['Maladie', 'Rendez-vous médical', 'Événement familial', 'Transport'].map((r) => (
-                <Pressable key={r} onPress={() => setReason(r)} accessibilityRole="radio" accessibilityState={{ checked: reason === r }} style={{ backgroundColor: reason === r ? C.brand50 : '#f1f5f9', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}><T size={13}>{r}</T></Pressable>
+                <Pressable key={r} onPress={() => setReason(r)} accessibilityRole="radio" accessibilityState={{ checked: reason === r }} style={{ backgroundColor: reason === r ? C.brand50 : C.track, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}><T size={13}>{r}</T></Pressable>
               ))}
             </View>
             <TextInput accessibilityLabel="Motif de l’absence…" style={[s.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline placeholder="Motif de l’absence…" value={reason} onChangeText={setReason} />

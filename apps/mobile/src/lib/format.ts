@@ -7,5 +7,5 @@ export const DAYS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Sam
 export const TYPE_LABEL: Record<string, string> = { DEVOIR: 'Devoir', INTERROGATION: 'Interrogation', COMPOSITION: 'Composition' };
 export const METHOD_LABEL: Record<string, string> = { ESPECES: 'Espèces', MOBILE_MONEY: 'Mobile money', VIREMENT: 'Virement', AUTRE: 'Autre' };
 export const REL_LABEL: Record<string, string> = { PERE: 'Père', MERE: 'Mère', TUTEUR: 'Tuteur', AUTRE: 'Autre' };
-export const gradeColor = (avg: number | null | undefined, scale = 20) => { if (avg === null || avg === undefined) return '#94a3b8'; const v = (avg / scale) * 20; return v >= 14 ? '#059669' : v >= 10 ? '#1e293b' : '#dc2626'; };
-export const CHILD_COLORS = ['#047857', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2'];
+export const gradeColor = (avg: number | null | undefined, scale = 20) => { if (avg === null || avg === undefined) return '#64748b'; const v = (avg / scale) * 20; return v >= 14 ? '#047857' : v >= 10 ? '#1e293b' : '#b91c1c'; };
+export const CHILD_COLORS = ['#047857', '#be185d', '#1d4ed8', '#b45309', '#6d28d9', '#0e7490'];

@@ -149,7 +149,9 @@ sans nom accessible.
 Application mobile : rôles (`button`, `link`, `tab`, `radio`, `alert`), états (`selected`, `checked`, `expanded`,
 `disabled`, `busy`) et noms sur tous les éléments tactiles et champs de saisie, zones tactiles élargies (`hitSlop`) pour
 les liens texte et icônes, bandeau hors connexion et confirmations annoncés (`accessibilityLiveRegion`), compteur de
-notifications non lues vocalisé, gris et vert de texte relevés au-dessus de 4,5:1.
+notifications non lues vocalisé, gris et vert de texte relevés au-dessus de 4,5:1. Les couleurs d’état et la couleur principale choisies
+par une école (marque blanche) sont assombries à l’application du thème si elles seraient illisibles en texte ; toutes les
+teintes de l’application sont regroupées dans la palette `C` (plus aucune couleur codée en dur dans les écrans).
 
 Restent à faire par une personne : parcours complet avec un lecteur d’écran (NVDA, VoiceOver, TalkBack).
 

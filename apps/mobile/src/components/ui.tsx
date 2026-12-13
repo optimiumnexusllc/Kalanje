@@ -9,7 +9,27 @@ import { CHILD_COLORS } from '../lib/format';
 export const C = {
   brand: '#064e3b', onBrand: '#ffffff', brand600: '#047857', brand50: '#ecfdf5', accent: '#d4a017', bg: '#f8fafc', card: '#ffffff',
   text: '#0f172a', muted: '#64748b', faint: '#94a3b8', border: '#e2e8f0', red: '#dc2626', green: '#047857', amber: '#b45309',
+  /** Surfaces et bordures secondaires (pistes de progression, puces, champs). */
+  track: '#f1f5f9', borderStrong: '#cbd5e1', segment: '#e2e8f0',
+  /** Fonds d'alerte et de mise en avant. */
+  warnBg: '#fffbeb', warnBorder: '#fcd34d', dangerBg: '#fef2f2', dangerText: '#b91c1c', highlightBorder: '#c7d2fe',
+  onAccent: '#451a03',
 };
+
+/** Badges : fond teinté et texte foncé (contraste ≥ 4,5:1). */
+const BADGE_TONES = { gray: ['#f1f5f9', '#334155'], blue: ['#eef2ff', '#253b9c'], green: ['#ecfdf5', '#047857'], amber: ['#fffbeb', '#b45309'], red: ['#fef2f2', '#b91c1c'], violet: ['#f5f3ff', '#6d28d9'] } as const;
+
+/**
+ * Couleur de texte lisible tirée d'une couleur de marque (thème d'école) : assombrie jusqu'à 4,6:1 sur fond blanc.
+ * Les thèmes des écoles peuvent choisir des verts ou des orange trop clairs pour du texte.
+ */
+export function ink(hex: string | null | undefined, fallback = '#334155') {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return fallback;
+  const lum = (r: number, g: number, b: number) => [r, g, b].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  let [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  for (let k = 0; k < 20 && 1.05 / (lum(r, g, b) + 0.05) < 4.6; k++) [r, g, b] = [r, g, b].map((c) => Math.round(c * 0.88));
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
 
 export function Screen({ children, onRefresh, refreshing = false, switcher = true }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean; switcher?: boolean }) {
   return (
@@ -30,8 +50,8 @@ function OfflineBanner() {
   if (!off) return null;
   return (
     <View accessibilityLiveRegion="polite" accessibilityRole="text" style={{ backgroundColor: C.accent, paddingVertical: 4, flexDirection: 'row', justifyContent: 'center', gap: 6, alignItems: 'center' }}>
-      <Ionicons name="cloud-offline-outline" size={14} color="#451a03" />
-      <Text style={{ fontSize: 12, color: '#451a03', fontWeight: '600' }}>Hors connexion — dernières données enregistrées</Text>
+      <Ionicons name="cloud-offline-outline" size={14} color={C.onAccent} />
+      <Text style={{ fontSize: 12, color: C.onAccent, fontWeight: '600' }}>Hors connexion — dernières données enregistrées</Text>
     </View>
   );
 }
@@ -84,7 +104,7 @@ export function Section({ children }: { children: ReactNode }) {
   return <T size={12} bold style={{ color: C.muted, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 8 }}>{children}</T>;
 }
 
-const BADGE = { gray: ['#f1f5f9', '#334155'], blue: ['#eef2ff', '#253b9c'], green: ['#ecfdf5', '#047857'], amber: ['#fffbeb', '#b45309'], red: ['#fef2f2', '#b91c1c'], violet: ['#f5f3ff', '#6d28d9'] } as const;
+const BADGE = BADGE_TONES;
 export function Badge({ children, tone = 'gray' }: { children: ReactNode; tone?: keyof typeof BADGE }) {
   return <View style={{ backgroundColor: BADGE[tone][0], borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' }}><Text style={{ color: BADGE[tone][1], fontSize: 11, fontWeight: '600' }}>{children}</Text></View>;
 }
@@ -106,12 +126,12 @@ export function Empty({ text, icon = 'checkmark-circle-outline' }: { text: strin
 }
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null;
-  return <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ backgroundColor: '#fef2f2', borderRadius: 10, padding: 10 }}><Text style={{ color: '#b91c1c' }}>{(error as Error).message}</Text></View>;
+  return <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ backgroundColor: C.dangerBg, borderRadius: 10, padding: 10 }}><Text style={{ color: C.dangerText }}>{(error as Error).message}</Text></View>;
 }
 
 export function Segmented<V extends string>({ value, onChange, items }: { value: V; onChange: (v: V) => void; items: { value: V; label: string }[] }) {
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#e2e8f0', borderRadius: 10, padding: 3 }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: C.segment, borderRadius: 10, padding: 3 }}>
       {items.map((i) => (
         <Pressable key={i.value} onPress={() => onChange(i.value)} accessibilityRole="tab" accessibilityState={{ selected: value === i.value }} style={{ flex: 1, minHeight: 36, justifyContent: 'center', paddingVertical: 8, borderRadius: 8, backgroundColor: value === i.value ? 'white' : 'transparent', alignItems: 'center' }}>
           <Text style={{ fontSize: 13, fontWeight: value === i.value ? '700' : '500', color: value === i.value ? C.brand : C.muted }}>{i.label}</Text>
@@ -125,6 +145,6 @@ export const s = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: C.border },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingVertical: 4, paddingLeft: 4, paddingRight: 12, backgroundColor: 'white' },
   btn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, borderColor: C.border },
-  input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, backgroundColor: 'white', color: C.text },
+  input: { borderWidth: 1, borderColor: C.borderStrong, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, backgroundColor: 'white', color: C.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

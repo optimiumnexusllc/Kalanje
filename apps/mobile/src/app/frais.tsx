@@ -23,7 +23,7 @@ export default function Frais() {
           <Card>
             <T muted size={12}>RESTE À PAYER</T>
             <T size={28} bold style={{ color: d.overdue ? C.red : C.text }}>{fmtMoney(Math.max(d.balance, 0), d.currency)}</T>
-            <View style={{ height: 8, backgroundColor: '#f1f5f9', borderRadius: 4, marginTop: 10 }}><View style={{ height: 8, borderRadius: 4, backgroundColor: C.green, width: `${d.totalDue ? Math.min(100, (d.totalPaid / d.totalDue) * 100) : 0}%` }} /></View>
+            <View style={{ height: 8, backgroundColor: C.track, borderRadius: 4, marginTop: 10 }}><View style={{ height: 8, borderRadius: 4, backgroundColor: C.green, width: `${d.totalDue ? Math.min(100, (d.totalPaid / d.totalDue) * 100) : 0}%` }} /></View>
             <T muted size={12} style={{ marginTop: 6 }}>Payé {fmtMoney(d.totalPaid, d.currency)} sur {fmtMoney(d.totalDue, d.currency)}</T>
             {d.overdue > 0 && <T size={13} style={{ color: C.red, marginTop: 8 }}>{fmtMoney(d.overdue, d.currency)} échus — merci de passer à l’économat.</T>}
           </Card>
@@ -83,14 +83,14 @@ function PayOnline({ childId, balance }: { childId: string; balance: number }) {
       <T bold size={16}>Payer en ligne</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {opts.data.methods.map((x) => (
-          <Pressable key={`${x.gatewayId}${x.method}`} onPress={() => setSel(x)} accessibilityRole="radio" accessibilityState={{ checked: sel?.gatewayId === x.gatewayId && sel?.method === x.method }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: m?.method === x.method ? x.color : '#e2e8f0' }}>
+          <Pressable key={`${x.gatewayId}${x.method}`} onPress={() => setSel(x)} accessibilityRole="radio" accessibilityState={{ checked: sel?.gatewayId === x.gatewayId && sel?.method === x.method }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: m?.method === x.method ? x.color : C.border }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: x.color }} /><T bold size={13}>{x.label}</T>
           </Pressable>
         ))}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <T muted>Montant</T>
-        <TextInput accessibilityLabel="Montant à payer (FCFA)" value={amount} onChangeText={setAmount} keyboardType="number-pad" style={{ flex: 1, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 }} />
+        <TextInput accessibilityLabel="Montant à payer (FCFA)" value={amount} onChangeText={setAmount} keyboardType="number-pad" style={{ flex: 1, borderWidth: 1, borderColor: C.borderStrong, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 }} />
         <T muted>FCFA</T>
       </View>
       {fees > 0 && <T muted size={12}>+ {fmtMoney(fees, 'FCFA')} de frais de transaction</T>}

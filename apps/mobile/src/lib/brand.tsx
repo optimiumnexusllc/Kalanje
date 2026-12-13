@@ -14,7 +14,7 @@ import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE } from './api';
 import { useChildren } from './children';
-import { C } from '../components/ui';
+import { C, ink } from '../components/ui';
 
 const ORIGIN = BASE.replace(/\/api\/?$/, '');
 const DEFAULT_C = { ...C };
@@ -40,8 +40,8 @@ export function applyTheme(t: Theme | null) {
   Object.assign(BRAND, DEFAULT_BRAND);
   if (!t) return;
   Object.assign(C, {
-    brand: t.sidebar.background, onBrand: t.sidebar.foreground, brand600: t.colors.primary, brand50: t.palette['50'],
-    accent: t.colors.accent, bg: t.colors.background, card: t.colors.surface, green: t.colors.success, amber: t.colors.warning, red: t.colors.danger,
+    brand: t.sidebar.background, onBrand: t.sidebar.foreground, brand50: t.palette['50'],
+    accent: t.colors.accent, bg: t.colors.background, card: t.colors.surface, green: ink(t.colors.success, DEFAULT_C.green), amber: ink(t.colors.warning, DEFAULT_C.amber), red: ink(t.colors.danger, DEFAULT_C.red), brand600: ink(t.colors.primary, DEFAULT_C.brand600),
   });
   const logo = t.assets.logoOnDark ?? t.assets.icon ?? t.assets.logo;
   Object.assign(BRAND, {

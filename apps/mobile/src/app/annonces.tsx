@@ -18,7 +18,7 @@ export default function Annonces() {
   return (
     <Screen switcher={false} onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
       {q.isLoading ? <Loader /> : !q.data?.length ? <Empty text="Aucune annonce." icon="megaphone-outline" /> : q.data.map((a) => (
-        <Card key={a.id} style={a.pinned ? { borderColor: '#fcd34d', backgroundColor: '#fffdf5' } : undefined}>
+        <Card key={a.id} style={a.pinned ? { borderColor: C.warnBorder, backgroundColor: C.warnBg } : undefined}>
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
             {a.pinned && <Badge tone="amber">Épinglée</Badge>}{!a.isRead && <Badge tone="blue">Nouveau</Badge>}
             <T muted size={12}>{fmtDate(a.publishedAt, { day: 'numeric', month: 'long', year: 'numeric' })}</T>
