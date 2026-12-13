@@ -9,7 +9,7 @@ import { Badge, Card, ErrorBox, Field, Modal, PageHeader, Spinner, Table, Tabs, 
 
 export const TYPE_LABEL: Record<string, string> = { PRESCOLAIRE: 'Préscolaire', FONDAMENTAL: 'Fondamental', LYCEE: 'Lycée', FRANCO_ARABE: 'Franco-arabe / Médersa', CENTRE_FORMATION: 'Centre de formation', SUPERIEUR: 'Supérieur', COMPLEXE: 'Complexe scolaire' };
 const LBL = { student: 'Élève', students: 'Élèves', class: 'Classe', classes: 'Classes', teacher: 'Enseignant' };
-const MODULES: Record<string, string> = { grades: 'Notes et bulletins', homework: 'Devoirs', timetable: 'Emploi du temps', attendance: 'Absences', fees: 'Frais de scolarité', messaging: 'Messagerie', announcements: 'Annonces' };
+const MODULES: Record<string, string> = { grades: 'Notes et bulletins', homework: 'Devoirs', timetable: 'Emploi du temps', attendance: 'Absences', fees: 'Frais de scolarité', messaging: 'Messagerie', announcements: 'Annonces', onlinePayments: 'Paiement en ligne', studentSpace: 'Espace élève' };
 
 // ─── Journal d'audit ────────────────────────────────────────────
 interface AuditRow { id: string; action: string; entity: string; entityId: string | null; before: unknown; after: unknown; ip: string | null; createdAt: string; userName: string; userRole: string | null }
@@ -116,6 +116,9 @@ function SchoolSettings() {
             <label key={v} className="flex items-center gap-1.5"><input type="checkbox" checked={(s.settings.languages ?? ['fr']).includes(v)}
               onChange={(e) => set({ settings: { ...s.settings, languages: e.target.checked ? [...(s.settings.languages ?? ['fr']), v] : (s.settings.languages ?? ['fr']).filter((x) => x !== v) } })} />{l}</label>))}
         </div></Field>
+        <Field label="Nom de l’établissement en arabe" hint="Affiché sur les bulletins bilingues et arabes"><input className="input text-right" dir="rtl" lang="ar" value={s.settings.nameAr ?? ''} placeholder="مدرسة …" onChange={(e) => set({ settings: { ...s.settings, nameAr: e.target.value } })} /></Field>
+        <Field label="Langue des bulletins PDF"><select className="input" value={s.settings.reportCardLanguage ?? ((s.settings.languages ?? []).includes('ar') ? 'bilingue' : 'fr')} onChange={(e) => set({ settings: { ...s.settings, reportCardLanguage: e.target.value as 'fr' } })}>
+          <option value="fr">Français</option><option value="bilingue">Bilingue français / arabe (deux écritures)</option><option value="ar">Arabe — mise en page de droite à gauche</option></select></Field>
         <Field label="Modules actifs" className="sm:col-span-2"><div className="flex flex-wrap gap-3 text-sm">
           {Object.entries(MODULES).map(([v, l]) => (
             <label key={v} className="flex items-center gap-1.5"><input type="checkbox" checked={s.settings.modules?.[v] !== false}

@@ -48,6 +48,8 @@ export const config = {
   centralUrl: (process.env.CENTRAL_URL ?? '').replace(/\/$/, ''),
   /** Adresse publique de ce serveur (ex. https://api.kalanje.com), communiquée aux instances locales enrôlées. */
   publicUrl: (process.env.PUBLIC_URL ?? '').replace(/\/$/, ''),
+  /** Portail des familles et des élèves (retour après un paiement en ligne). Par défaut : api.<domaine> → parents.<domaine>. */
+  parentsUrl: (process.env.PARENTS_URL ?? (process.env.PUBLIC_URL ?? '').replace('://api.', '://parents.')).replace(/\/$/, ''),
   /** Script d'installation tout-en-un (commande d'enrôlement des instances locales). */
   installScriptUrl: process.env.INSTALL_SCRIPT_URL ?? 'https://raw.githubusercontent.com/optimiumnexusllc/Kalanje/main/install.sh',
   syncToken: process.env.SYNC_TOKEN ?? '',

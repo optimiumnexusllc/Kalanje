@@ -19,12 +19,31 @@ const zSchool = z.object({
   city: z.string().optional(), address: z.string().optional(), phone: z.string().optional(),
   email: z.string().email().optional().or(z.literal('')), motto: z.string().optional(),
 });
+const zHm = z.string().regex(/^\d{2}:\d{2}$/);
+export const zStudentSpace = z.object({
+  audience: z.enum(['ELEVE', 'ETUDIANT', 'APPRENANT']),
+  features: z.partialRecord(z.enum(['courses', 'exercises', 'selfAssessment', 'grades', 'timetable', 'homework', 'attendance', 'announcements', 'leaderboard', 'reportCard']), z.boolean()),
+  levels: z.array(z.string().max(40)).max(40),
+  usernameFormat: z.enum(['MATRICULE', 'PRENOM_NOM']),
+  quizDefaults: z.object({
+    maxAttempts: z.number().int().min(0).max(20), timeLimitMin: z.number().int().min(0).max(300),
+    showCorrection: z.enum(['IMMEDIATE', 'AFTER_LAST_ATTEMPT', 'AFTER_CLOSE', 'NEVER']), scoring: z.enum(['BEST', 'LAST', 'AVERAGE']),
+    passPercent: z.number().int().min(0).max(100), shuffleQuestions: z.boolean(),
+  }).partial(),
+  selfScale: z.tuple([z.string().max(40), z.string().max(40), z.string().max(40), z.string().max(40)]),
+  shareWithParents: z.boolean(),
+  accessHours: z.object({ from: zHm, to: zHm }).nullable(),
+  welcomeMessage: z.string().max(500),
+}).partial();
 const zSettings = z.object({
   showRank: z.boolean(), gradeScale: z.number().int().min(10).max(100), periodLabel: z.string().max(30), currency: z.string().max(10),
   periodType: z.enum(['TRIMESTRE', 'SEMESTRE']), languages: z.array(z.enum(['fr', 'ar', 'bm', 'en'])).max(4),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   labels: z.object({ student: z.string(), students: z.string(), class: z.string(), classes: z.string(), teacher: z.string() }),
-  modules: z.record(z.enum(['grades', 'homework', 'timetable', 'attendance', 'fees', 'messaging', 'announcements']), z.boolean()),
+  modules: z.partialRecord(z.enum(['grades', 'homework', 'timetable', 'attendance', 'fees', 'messaging', 'announcements', 'onlinePayments', 'studentSpace']), z.boolean()),
+  nameAr: z.string().max(160),
+  reportCardLanguage: z.enum(['fr', 'ar', 'bilingue']),
+  studentSpace: zStudentSpace,
 }).partial();
 const SCHOOL_TYPES = ['PRESCOLAIRE', 'FONDAMENTAL', 'LYCEE', 'FRANCO_ARABE', 'CENTRE_FORMATION', 'SUPERIEUR', 'COMPLEXE'] as const;
 

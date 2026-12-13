@@ -174,6 +174,7 @@ export function StudentDetailPage() {
   const toast = useToast();
   const admin = isAdmin(user);
   const { year } = useCurrentYear();
+  const [lang, setLang] = useState("");
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -232,10 +233,11 @@ export function StudentDetailPage() {
             ))}
           </Table>
         </Card>
-        <Card title="Bulletins">
+        <Card title="Bulletins" actions={<select className="input h-8 w-36 py-0 text-xs" value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Langue du bulletin">
+          <option value="">Langue par défaut</option><option value="fr">Français</option><option value="bilingue">Français / arabe</option><option value="ar">Arabe</option></select>}>
           <div className="space-y-2">
             {year?.periods.map((p) => (
-              <button key={p.id} className="btn-secondary w-full justify-between" onClick={() => openFile(`/students/${s.id}/report-card.pdf?periodId=${p.id}`).catch((e) => toast('error', e.message))}>
+              <button key={p.id} className="btn-secondary w-full justify-between" onClick={() => openFile(`/students/${s.id}/report-card.pdf?periodId=${p.id}${lang ? `&lang=${lang}` : ''}`).catch((e) => toast('error', e.message))}>
                 {p.name}<FileDown className="size-4" />
               </button>
             ))}

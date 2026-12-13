@@ -16,6 +16,7 @@ export const SYNC_TABLES = [
   'assessments', 'grades', 'report_comments', 'homework', 'resources', 'files', 'timetable_slots', 'attendance',
   'announcements', 'announcement_reads', 'conversations', 'messages', 'notifications', 'fee_items', 'payments', 'audit_logs',
   'brandings', 'brand_assets', 'custom_domains',
+  'courses', 'course_lessons', 'quizzes', 'quiz_questions', 'quiz_attempts', 'lesson_progress', 'self_assessments',
 ] as const;
 const ALLOWED = new Set<string>(SYNC_TABLES);
 

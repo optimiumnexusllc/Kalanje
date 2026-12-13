@@ -3,13 +3,9 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { adminPool } from '../db/index.js';
 import { applyChanges, collectLocal, getState, setState, type Change } from './sync.js';
-import { sendEmail, sendPush, sendSms } from './notify.js';
-import { smsBranding } from './branding.js';
 import { syncSenderRequests } from './smsSenders.js';
-import type { NotifyPrefs } from '../db/schema.js';
 
-const log = (level: string, msg: string, extra: Record<string, unknown> = {}) =>
-  console.log(JSON.stringify({ t: new Date().toISOString(), level, msg, node: config.nodeId, ...extra }));
+import { log } from './logger.js';
 
 /** Chemin de stockage sûr : « AAAA-MM/uuid.ext », jamais de remontée d'arborescence. */
 export const SAFE_STORAGE = /^\d{4}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/;
@@ -18,37 +14,9 @@ export const storagePath = (key: string) => {
   return path.resolve(config.uploadDir, key);
 };
 
-// ─── Envoi des notifications (push, SMS, e-mail) ───
-export async function dispatchNotifications() {
-  const client = await adminPool.connect();
-  let rows: { id: string; title: string; body: string; type: string; student_id: string | null; data: Record<string, unknown> | null; sms: boolean;
-    phone: string | null; email: string | null; push_token: string | null; notify_prefs: NotifyPrefs; is_active: boolean; school_id: string | null }[] = [];
-  try {
-    await client.query('BEGIN');
-    const r = await client.query(`
-      SELECT n.id, n.title, n.body, n.type, n.student_id, n.data, n.sms, n.school_id, u.phone, u.email, u.push_token, u.notify_prefs, u.is_active
-      FROM notifications n JOIN users u ON u.id = n.user_id
-      WHERE n.dispatched_at IS NULL AND n.created_at > now() - interval '3 days'
-      ORDER BY n.created_at LIMIT 200 FOR UPDATE OF n SKIP LOCKED`);
-    rows = r.rows;
-    if (rows.length) await client.query('UPDATE notifications SET dispatched_at = now() WHERE id = ANY($1)', [rows.map((x) => x.id)]);
-    await client.query('COMMIT');
-  } catch (e) { await client.query('ROLLBACK').catch(() => undefined); throw e; } finally { client.release(); }
-  const push = rows.filter((n) => n.is_active && n.notify_prefs.push && n.push_token)
-    .map((n) => ({ to: n.push_token!, title: n.title, body: n.body, data: { ...n.data, type: n.type, studentId: n.student_id } }));
-  const jobs: Promise<unknown>[] = [sendPush(push)];
-  // Marque blanche : expéditeur SMS, signature et nom d'expéditeur e-mail de chaque établissement
-  const brands = new Map<string | null, Awaited<ReturnType<typeof smsBranding>>>();
-  for (const sid of new Set(rows.map((n) => n.school_id))) brands.set(sid, await smsBranding(sid).catch(() => smsBranding(null)));
-  for (const n of rows.filter((x) => x.is_active)) {
-    const b = brands.get(n.school_id)!;
-    if (n.sms && n.notify_prefs.sms && n.phone) jobs.push(sendSms(n.phone, `${n.title} : ${n.body}${b.signature ? ` — ${b.signature}` : ''}`, b.sender));
-    if (n.notify_prefs.email && n.email) jobs.push(sendEmail(n.email, n.title, `${n.body}${b.emailSignature ? `\n\n--\n${b.emailSignature}` : ''}`, b.emailFromName));
-  }
-  const res = await Promise.allSettled(jobs);
-  res.forEach((r) => r.status === 'rejected' && log('warn', 'notification non envoyée', { error: String(r.reason) }));
-  return rows.length;
-}
+// ─── Envoi des notifications : moteur d'acheminement multicanal (lib/channels) ───
+export { dispatchNotifications } from './channels/dispatch.js';
+import { dispatchNotifications, pollTelegram, relayOffline } from './channels/dispatch.js';
 
 // ─── Synchronisation de l'instance locale avec le serveur central ───
 async function central<T>(p: string, init: RequestInit = {}): Promise<T> {
@@ -130,11 +98,19 @@ export function startWorkers() {
     const senders = () => syncSenderRequests().then((r) => (r.submitted || r.decided) && log('info', 'expéditeurs SMS', r)).catch((e) => log('warn', 'expéditeurs SMS', { error: String(e) }));
     setTimeout(senders, 20_000).unref();
     setInterval(senders, 15 * 60_000).unref();
+    // Paiements en ligne : rattrapage des notifications perdues et clôture des demandes expirées
+    const pay = () => import('./payments/service.js').then((m) => m.reconcilePending())
+      .then((r) => r.done && log('info', 'paiements en ligne rapprochés', r)).catch((e) => log('warn', 'paiements en ligne', { error: String(e) }));
+    setInterval(pay, 2 * 60_000).unref();
+    // Telegram : liaison des comptes parents (/start <code>)
+    setInterval(() => pollTelegram().then((r) => r.linked && log('info', 'telegram : comptes reliés', r)).catch(() => undefined), 20_000).unref();
   }
   if (config.nodeRole === 'edge') {
     const tick = () => syncCycle().catch((e) => log('warn', 'synchronisation impossible (hors connexion ?)', { error: String((e as Error).message) }));
     setTimeout(tick, 3_000).unref();
     setInterval(tick, config.syncIntervalSec * 1000).unref();
+    // Coupure d'Internet : relais des notifications urgentes par le modem GSM / téléphone Android local
+    setInterval(() => relayOffline().then((r) => r.relayed && log('info', 'notifications relayées hors connexion', r)).catch((e) => log('warn', 'relais hors connexion', { error: String(e) })), 30_000).unref();
   }
   log('info', 'workers démarrés', { role: config.nodeRole, dispatch: config.dispatchNotifications });
 }

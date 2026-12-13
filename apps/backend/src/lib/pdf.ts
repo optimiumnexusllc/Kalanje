@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { createRequire } from 'node:module';
 import type { Response } from 'express';
 import type { StudentReport, ClassReport } from './grades.js';
 import type { DocBranding } from './branding.js';
@@ -94,11 +95,65 @@ function table(doc: Doc, cols: { label: string; width: number; align?: 'left' | 
   doc.moveTo(x0, doc.y).lineTo(x0 + cols.reduce((s, c) => s + c.width, 0), doc.y).strokeColor('#cbd5e1').stroke();
 }
 
-export function reportCardPdf(doc: Doc, p: {
-  school: { name: string; city?: string | null; phone?: string | null; motto?: string | null };
+// ─── Écriture arabe (bulletins bilingues des Écoles Franco-Arabes et médersas) ───
+const require_ = createRequire(import.meta.url);
+const AR_FONTS = {
+  regular: require_.resolve('@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-400-normal.woff'),
+  bold: require_.resolve('@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-700-normal.woff'),
+};
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+export const isArabic = (s: string | null | undefined) => !!s && ARABIC.test(s);
+const arReady = new WeakSet<Doc>();
+/**
+ * Texte arabe : police Noto Naskh Arabic (ligatures et formes contextuelles par fontkit) et mise en page
+ * de droite à gauche (fonction OpenType « rtla »). Les nombres restent dans des cellules séparées.
+ */
+function arText(doc: Doc, text: string, x: number, y: number, o: { width: number; align?: 'left' | 'right' | 'center'; bold?: boolean; size?: number; color?: string; lineBreak?: boolean }) {
+  if (!arReady.has(doc)) { doc.registerFont('AR', AR_FONTS.regular); doc.registerFont('AR-B', AR_FONTS.bold); arReady.add(doc); }
+  doc.font(o.bold ? 'AR-B' : 'AR').fontSize(o.size ?? 9.5).fillColor(o.color ?? 'black')
+    .text(text, x, y, { width: o.width, align: o.align ?? 'right', features: ['rtla'], lineBreak: o.lineBreak ?? true, ellipsis: o.lineBreak === false });
+  doc.font('Helvetica');
+}
+/** Texte d'une cellule dans la bonne écriture (appréciations saisies en arabe ou en français). */
+function anyText(doc: Doc, text: string, x: number, y: number, o: { width: number; align?: 'left' | 'right' | 'center'; size?: number; lineBreak?: boolean }) {
+  if (isArabic(text)) arText(doc, text, x, y - 2, { ...o, align: o.align === 'center' ? 'center' : 'right' });
+  else doc.font('Helvetica').fontSize(o.size ?? 8.5).fillColor('black').text(text, x, y, { width: o.width, align: o.align ?? 'left', lineBreak: o.lineBreak ?? false, ellipsis: true });
+}
+
+/** Libellés arabes usuels des documents scolaires. */
+const AR = {
+  title: 'كشف النقاط', student: 'التلميذ', matricule: 'رقم التسجيل', className: 'القسم', count: 'عدد التلاميذ', subject: 'المادة', coef: 'المعامل',
+  avg: 'المعدل', pts: 'المجموع', classAvg: 'معدل القسم', rank: 'الرتبة', remark: 'الملاحظة', total: 'المجموع العام', results: 'النتائج',
+  general: 'المعدل العام', classAverage: 'معدل القسم', attendance: 'المواظبة', absences: 'الغيابات', unjustified: 'غير مبررة', lates: 'التأخرات',
+  generalRemark: 'الملاحظة العامة', mainTeacher: 'الأستاذ الرئيسي', head: 'مدير المؤسسة', mention: 'التقدير', year: 'السنة الدراسية',
+};
+/** Appréciation automatique selon la moyenne (barème ramené sur 20). */
+export function mention(avg: number | null, scale: number) {
+  if (avg === null) return null;
+  const v = (avg / scale) * 20;
+  if (v >= 16) return { fr: 'Très bien', ar: 'ممتاز' };
+  if (v >= 14) return { fr: 'Bien', ar: 'جيد جدا' };
+  if (v >= 12) return { fr: 'Assez bien', ar: 'جيد' };
+  if (v >= 10) return { fr: 'Passable', ar: 'مقبول' };
+  return { fr: 'Insuffisant', ar: 'ضعيف' };
+}
+/** Nom arabe d'une période (« 1er trimestre » → « الثلاثي الأول »). */
+export function periodAr(name: string) {
+  const n = Number((name.match(/\d/) ?? ['1'])[0]);
+  const ord = ['', 'الأول', 'الثاني', 'الثالث', 'الرابع'][n] ?? '';
+  return /semestre/i.test(name) ? `السداسي ${ord}` : `الثلاثي ${ord}`;
+}
+
+export type ReportLang = 'fr' | 'ar' | 'bilingue';
+type ReportInput = {
+  school: { name: string; city?: string | null; phone?: string | null; motto?: string | null; nameAr?: string | null };
   yearLabel: string; report: ClassReport; student: StudentReport; showRank: boolean; brand?: DocBranding;
   attendance: { absences: number; unjustified: number; lates: number };
-}) {
+  lang?: ReportLang;
+};
+
+export function reportCardPdf(doc: Doc, p: ReportInput) {
+  if (p.lang === 'bilingue' || p.lang === 'ar') return reportCardBilingual(doc, p, p.lang);
   const { report: r, student: s } = p;
   header(doc, p.school, 'BULLETIN DE NOTES', `${r.periodName} · ${p.yearLabel}`, p.brand);
   doc.font('Helvetica-Bold').fontSize(11).text(`${s.lastName.toUpperCase()} ${s.firstName}`, 40, doc.y);
@@ -146,6 +201,154 @@ export function reportCardPdf(doc: Doc, p: {
   const sy = doc.y;
   doc.fontSize(9).fillColor(GREY).text('Le professeur principal', 40, sy, { width: 170, align: 'center' });
   signatureBlock(doc, 380, sy, p.brand, 'Le chef d’établissement');
+  footer(doc, p.brand);
+}
+
+/**
+ * Bulletin bilingue français / arabe (deux écritures face à face) ou entièrement en arabe (mise en page de droite à gauche).
+ * Chaque libellé arabe est un bloc homogène ; les nombres sont toujours dans leur propre cellule, ce qui évite
+ * les inversions de l'algorithme bidirectionnel.
+ */
+function reportCardBilingual(doc: Doc, p: ReportInput, lang: 'ar' | 'bilingue') {
+  const { report: r, student: s } = p;
+  const bi = lang === 'bilingue';
+  const W = 515, X = 40;
+  header(doc, p.school, bi ? 'BULLETIN DE NOTES' : ' ', `${r.periodName} · ${p.yearLabel}`, p.brand);
+  // Bandeau arabe : nom de l'établissement et intitulé du document
+  const y0 = doc.y - 8;
+  doc.save().fillOpacity(0.07).roundedRect(X, y0, W, 34, 5).fill(BLUE).restore();
+  arText(doc, `${AR.title}   ${periodAr(r.periodName)}`, X + 200, y0 + 6, { width: W - 210, bold: true, size: 13, color: BLUE });
+  if (p.school.nameAr) arText(doc, p.school.nameAr, X + 10, y0 + 8, { width: 200, align: 'left', size: 10.5, color: '#334155' });
+  else doc.font('Helvetica').fontSize(9).fillColor(GREY).text(p.yearLabel, X + 10, y0 + 12, { width: 190 });
+  doc.y = y0 + 44;
+
+  // Identité de l'élève : libellé français | valeur | libellé arabe
+  const idY = doc.y;
+  const pairs: [string, string, string][] = [
+    ['Élève', `${s.lastName.toUpperCase()} ${s.firstName}`, AR.student], ['Matricule', s.matricule, AR.matricule],
+    ['Classe', r.className, AR.className], ['Effectif', String(r.studentCount), AR.count],
+  ];
+  pairs.forEach(([fr, v, ar], i) => {
+    const cx = X + (i % 2) * (W / 2 + 5), cy = idY + Math.floor(i / 2) * 18, cw = W / 2 - 5;
+    if (bi) doc.font('Helvetica').fontSize(8.5).fillColor(GREY).text(fr, cx, cy + 3, { width: 60 });
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('black').text(v, cx + (bi ? 60 : 0), cy + 2, { width: cw - (bi ? 140 : 80), align: bi ? 'left' : 'right', lineBreak: false, ellipsis: true });
+    arText(doc, ar, cx + cw - 80, cy, { width: 80, size: 9.5, color: GREY });
+  });
+  doc.y = idY + 44;
+
+  // Tableau des matières
+  type Col = { fr: string; ar: string; width: number; align: 'left' | 'center' | 'right'; arabic?: boolean };
+  let cols: Col[] = [
+    ...(bi ? [{ fr: 'Matière', ar: '', width: 104, align: 'left' as const }] : []),
+    { fr: 'Coef.', ar: AR.coef, width: 38, align: 'center' }, { fr: 'Moyenne', ar: AR.avg, width: 48, align: 'center' },
+    { fr: 'Moy. × coef', ar: AR.pts, width: 52, align: 'center' }, { fr: 'Moy. classe', ar: AR.classAvg, width: 50, align: 'center' },
+    ...(p.showRank ? [{ fr: 'Rang', ar: AR.rank, width: 36, align: 'center' as const }] : []),
+    { fr: 'Appréciation', ar: AR.remark, width: 0, align: 'left' as const },
+    { fr: bi ? '' : 'Matière', ar: AR.subject, width: bi ? 112 : 150, align: 'right', arabic: true },
+  ];
+  cols.find((c) => c.width === 0)!.width = W - cols.reduce((t, c) => t + c.width, 0);
+  if (!bi) cols = cols.reverse(); // arabe seul : lecture de droite à gauche
+  const headH = bi ? 30 : 22, rowH = 22;
+  const drawHead = () => {
+    const hy = doc.y;
+    doc.save().fillOpacity(0.12).rect(X, hy, W, headH).fill(BLUE).restore();
+    let x = X;
+    for (const c of cols) {
+      if (bi && c.fr) doc.font('Helvetica-Bold').fontSize(8).fillColor(BLUE).text(c.fr, x + 3, hy + 4, { width: c.width - 6, align: c.align === 'right' ? 'left' : c.align });
+      if (c.ar) arText(doc, c.ar, x + 3, bi ? hy + (c.fr ? 13 : 7) : hy + 3, { width: c.width - 6, align: c.align === 'left' && bi ? 'right' : c.align === 'center' ? 'center' : 'right', bold: true, size: 8.5, color: BLUE });
+      x += c.width;
+    }
+    doc.y = hy + headH;
+  };
+  drawHead();
+  let totalCoef = 0, totalPts = 0;
+  s.subjects.forEach((sub, i) => {
+    if (doc.y + rowH > doc.page.height - 70) { doc.addPage(); doc.y = 40; drawHead(); }
+    if (sub.average !== null) { totalCoef += sub.coefficient; totalPts += sub.average * sub.coefficient; }
+    const ry = doc.y;
+    if (i % 2 === 1) doc.rect(X, ry, W, rowH).fill('#f8fafc');
+    const values: Record<string, string> = {
+      Matière: sub.subjectName, 'Coef.': String(sub.coefficient), Moyenne: fmt(sub.average), 'Moy. × coef': sub.average === null ? '—' : fmt(sub.average * sub.coefficient),
+      'Moy. classe': fmt(sub.classAverage), Rang: sub.rank ? String(sub.rank) : '—', Appréciation: sub.comment ?? '',
+    };
+    let x = X;
+    for (const c of cols) {
+      const ty = ry + 7;
+      if (c.arabic) {
+        const name = sub.subjectNameAr || (bi ? '' : sub.subjectName);
+        if (isArabic(name)) arText(doc, name, x + 3, ry + 3, { width: c.width - 6, size: 9.5, lineBreak: false });
+        else doc.font('Helvetica').fontSize(8.5).fillColor('black').text(name, x + 3, ty, { width: c.width - 6, align: 'right', lineBreak: false, ellipsis: true });
+      } else if (c.fr === 'Matière') {
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('black').text(values.Matière, x + 3, ty, { width: c.width - 6, lineBreak: false, ellipsis: true });
+      } else if (c.fr === 'Appréciation') {
+        anyText(doc, values.Appréciation, x + 3, ty, { width: c.width - 6, align: bi ? 'left' : 'right', size: 8 });
+      } else {
+        const v = values[c.fr];
+        const weak = c.fr === 'Moyenne' && sub.average !== null && sub.average < r.scale / 2;
+        doc.font(c.fr === 'Moyenne' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(weak ? '#b91c1c' : 'black').text(v, x + 3, ty, { width: c.width - 6, align: 'center' });
+      }
+      x += c.width;
+    }
+    doc.y = ry + rowH;
+  });
+  // Ligne de total
+  const ty = doc.y;
+  doc.save().fillOpacity(0.06).rect(X, ty, W, rowH).fill(BLUE).restore();
+  let x = X;
+  for (const c of cols) {
+    if (c.fr === 'Coef.') doc.font('Helvetica-Bold').fontSize(8.5).fillColor('black').text(String(totalCoef), x + 3, ty + 7, { width: c.width - 6, align: 'center' });
+    if (c.fr === 'Moy. × coef') doc.font('Helvetica-Bold').fontSize(8.5).fillColor('black').text(fmt(totalPts), x + 3, ty + 7, { width: c.width - 6, align: 'center' });
+    if (c.fr === 'Matière' && !c.arabic) doc.font('Helvetica-Bold').fontSize(8.5).text('TOTAL', x + 3, ty + 7, { width: c.width - 6 });
+    if (c.arabic) arText(doc, AR.total, x + 3, ty + 3, { width: c.width - 6, bold: true, size: 9 });
+    x += c.width;
+  }
+  doc.y = ty + rowH;
+  doc.moveTo(X, doc.y).lineTo(X + W, doc.y).strokeColor('#cbd5e1').stroke();
+  doc.y += 12;
+
+  // Encadrés « Résultats » et « Assiduité » : français | valeur | arabe
+  if (doc.y + 190 > doc.page.height - 50) { doc.addPage(); doc.y = 40; }
+  const by = doc.y, bw = 250, bh = 96;
+  const m = mention(s.generalAverage, r.scale);
+  const box = (bx: number, fr: string, ar: string, lines: [string, string, string][]) => {
+    doc.roundedRect(bx, by, bw, bh, 6).strokeColor(BLUE).lineWidth(1).stroke();
+    if (bi) doc.font('Helvetica-Bold').fontSize(9.5).fillColor(BLUE).text(fr, bx + 10, by + 8, { width: 120 });
+    arText(doc, ar, bx + 110, by + 4, { width: bw - 120, bold: true, size: 10.5, color: BLUE });
+    lines.forEach(([lf, v, la], i) => {
+      const ly = by + 28 + i * 16;
+      if (bi) doc.font('Helvetica').fontSize(8.5).fillColor(GREY).text(lf, bx + 10, ly + 2, { width: 95, lineBreak: false, ellipsis: true });
+      doc.font('Helvetica-Bold').fontSize(9).fillColor('black').text(v, bx + (bi ? 105 : 10), ly + 2, { width: bi ? 60 : 120, align: bi ? 'center' : 'left' });
+      if (isArabic(la)) arText(doc, la, bx + bw - 95, ly - 1, { width: 85, size: 9, color: GREY });
+    });
+  };
+  box(X, 'RÉSULTATS', AR.results, [
+    ['Moyenne générale', `${fmt(s.generalAverage)} / ${r.scale}`, AR.general],
+    ...(p.showRank && s.rank ? [['Rang', `${s.rank} / ${r.studentCount}`, AR.rank] as [string, string, string]] : []),
+    ['Moyenne de la classe', fmt(r.classAverage), AR.classAverage],
+    ...(m ? [['Mention', bi ? m.fr : '', `${AR.mention} ${m.ar}`] as [string, string, string]] : []),
+  ]);
+  box(X + W - bw, 'ASSIDUITÉ', AR.attendance, [
+    ['Absences', String(p.attendance.absences), AR.absences],
+    ['dont non justifiées', String(p.attendance.unjustified), AR.unjustified],
+    ['Retards', String(p.attendance.lates), AR.lates],
+  ]);
+  doc.y = by + bh + 14;
+
+  // Appréciation générale (français ou arabe selon la saisie)
+  const gy = doc.y;
+  if (bi) doc.font('Helvetica-Bold').fontSize(10).fillColor(BLUE).text('Appréciation générale', X, gy);
+  arText(doc, AR.generalRemark, X + W - 200, gy - 3, { width: 200, bold: true, size: 10.5, color: BLUE });
+  const comment = s.generalComment ?? '—';
+  if (isArabic(comment)) arText(doc, comment, X, gy + 18, { width: W, size: 10.5 });
+  else doc.font('Helvetica').fontSize(9.5).fillColor('black').text(comment, X, gy + 18, { width: W });
+  doc.moveDown(2);
+
+  const sy = Math.min(doc.y + 16, doc.page.height - 170);
+  // Intitulés arabes au-dessus des intitulés français (la signature et le cachet occupent l'espace en dessous)
+  arText(doc, AR.mainTeacher, X, sy - 16, { width: 170, align: 'center', size: 9.5, color: GREY });
+  if (bi) doc.font('Helvetica').fontSize(9).fillColor(GREY).text('Le professeur principal', X, sy, { width: 170, align: 'center' });
+  arText(doc, AR.head, 380, sy - 16, { width: 170, align: 'center', size: 9.5, color: GREY });
+  signatureBlock(doc, 380, sy, bi ? p.brand : { ...p.brand!, signatoryTitle: ' ' } as DocBranding, bi ? 'Le chef d’établissement' : ' ');
   footer(doc, p.brand);
 }
 

@@ -11,6 +11,7 @@ import { ChildAvatar } from '../components/Layout';
 import { Empty, ErrorBox, Field, Modal, Spinner, useToast } from '../components/ui';
 import { BogolanPattern } from '../components/Pattern';
 import { BrandMark, useBrand } from '../lib/brand';
+import { Messengers } from '../components/Messengers';
 
 // ─── Connexion ──────────────────────────────────────────────────
 /** Sous-domaine de l'établissement (ex. lycee-excellence.kalanje.com) : la page de connexion prend sa marque. */
@@ -50,18 +51,19 @@ export function LoginPage() {
         <p className="mt-2 max-w-xs text-sm opacity-80" style={bg ? { color: '#fff' } : undefined}>{theme.school?.motto && theme.login.showSchoolName ? theme.school.motto : theme.login.welcomeParent}</p>
       </div>
       <div className="relative rounded-t-3xl bg-surface px-6 pb-10 pt-8 shadow-lg sm:mx-auto sm:mb-16 sm:w-full sm:max-w-md sm:rounded-3xl">
-        <h2 className="mb-5 text-xl font-semibold">{mode === 'login' ? 'Connexion parent' : 'Mot de passe oublié'}</h2>
+        <h2 className="mb-1 text-xl font-semibold">{mode === 'login' ? 'Connexion' : 'Mot de passe oublié'}</h2>
+        {mode === 'login' && <p className="mb-5 text-sm text-slate-500">Parents : votre numéro de téléphone. Élèves : l’identifiant remis par l’établissement.</p>}
         <form onSubmit={submit} className="space-y-4">
           {info && <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{info}</div>}
           <ErrorBox error={error} />
-          <Field label="Numéro de téléphone (ou e-mail)"><input className="input py-3 text-base" inputMode="tel" autoComplete="username" placeholder="+223 76 00 00 00" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></Field>
+          <Field label="Téléphone, e-mail ou identifiant élève"><input className="input py-3 text-base" autoCapitalize="none" autoComplete="username" placeholder="+223 76 00 00 00 ou prenom.nom" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></Field>
           {mfaToken && <Field label="Code de votre application d’authentification"><input className="input py-3 text-center font-mono text-xl tracking-[0.5em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} required /></Field>}
           {mode === 'reset' && <Field label="Code reçu par SMS"><input className="input py-3 text-center font-mono text-xl tracking-[0.5em]" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} required /></Field>}
           {mode !== 'forgot' && <Field label={mode === 'reset' ? 'Nouveau mot de passe (10 caractères min., lettres et chiffres)' : 'Mot de passe'}><input className="input py-3 text-base" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>}
           <button className="btn-primary w-full py-3 text-base" disabled={busy}>{mode === 'login' ? <><LogIn className="size-5" />Se connecter</> : mode === 'forgot' ? 'Recevoir un code' : 'Valider'}</button>
           <button type="button" className="w-full text-center text-sm text-brand-600" onClick={() => { setMode(mode === 'login' ? 'forgot' : 'login'); setError(null); setInfo(''); }}>{mode === 'login' ? 'Mot de passe oublié ?' : 'Retour'}</button>
         </form>
-        <p className="mt-6 text-center text-xs text-slate-400">Vos identifiants vous sont remis par l’établissement de votre enfant.</p>
+        <p className="mt-6 text-center text-xs text-slate-400">Vos identifiants vous sont remis par l’établissement.</p>
         {(theme.identity.supportPhone || theme.identity.privacyUrl || (theme.identity.showPoweredBy && theme.identity.productName !== 'Kalanjɛ')) && (
           <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-slate-400">
             {theme.identity.supportPhone && <a href={`tel:${theme.identity.supportPhone.replace(/\s/g, '')}`} className="hover:underline">Assistance : {theme.identity.supportPhone}</a>}
@@ -148,6 +150,7 @@ export function ProfilePage() {
           </label>
         ))}
       </div>
+      <Messengers />
       <ChangePasswordPage />
       <button className="btn-secondary w-full text-red-600" onClick={() => { logout(); nav('/connexion'); }}><LogOut className="size-4" />Se déconnecter</button>
     </div>

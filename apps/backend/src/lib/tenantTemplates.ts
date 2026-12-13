@@ -97,7 +97,7 @@ export const TEMPLATES: Record<SchoolType, Template> = {
   },
 };
 
-export const ALL_MODULES = { grades: true, homework: true, timetable: true, attendance: true, fees: true, messaging: true, announcements: true };
+export const ALL_MODULES = { grades: true, homework: true, timetable: true, attendance: true, fees: true, messaging: true, announcements: true, onlinePayments: true, studentSpace: true };
 
 export function settingsFor(type: SchoolType, primaryColor = '#0f5132'): SchoolSettings {
   const t = TEMPLATES[type];

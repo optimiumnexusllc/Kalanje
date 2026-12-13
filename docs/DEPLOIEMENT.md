@@ -205,6 +205,12 @@ sudo kalanjectl status && sudo kalanjectl smoke && sudo kalanjectl cert
 
 ![Enrôlement](captures/26-enrolement-instance-locale.png)
 
+**SMS pendant les coupures d’Internet (facultatif)** : branchez une clé 3G/4G ou un modem GSM (puce Orange ou Moov) avant
+l’installation. Il est détecté automatiquement (`/dev/serial/by-id`, `/dev/ttyUSB0`, `/dev/ttyACM0`) ou désigné par
+`--modem /dev/ttyUSB0`, puis transmis au conteneur sous `/dev/kalanje-modem`. Activez-le ensuite dans la console de l’instance :
+**Canaux de communication › Modem GSM local** (voir [Canaux de communication](CANAUX_COMMUNICATION.md)). Pour ajouter un modem
+plus tard : `sudo ./install.sh edge --modem /dev/ttyUSB0` (relance idempotente).
+
 Le code d’enrôlement est à usage unique et valable 24 heures. L’installateur l’échange contre la configuration de l’instance :
 identifiant, jeton de synchronisation et clé de chiffrement commune. Il détecte ensuite l’IP locale, attend la **première synchronisation**
 et **active les mises à jour automatiques**. Réservez ensuite l’IP du mini-PC dans le routeur (bail DHCP fixe).

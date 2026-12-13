@@ -4,7 +4,7 @@ import { db, schema } from '../db/index.js';
 import { badRequest, forbidden, notFound } from './errors.js';
 import type { AuthUser } from './tokens.js';
 
-const { students, guardianships, classes, classSubjects } = schema;
+const { students, guardianships, classes, classSubjects, users } = schema;
 
 /** Établissement sur lequel agit un membre du personnel. Le super-admin le choisit via ?schoolId ou l'en-tête X-School-Id. */
 export function schoolScope(req: Request): string {
@@ -62,12 +62,31 @@ export async function assertStudentAccess(u: AuthUser, studentId: string) {
       if (!g) throw forbidden('Cet élève n’est pas rattaché à votre compte');
       return st;
     }
+    case 'STUDENT': {
+      // Un compte élève n'accède qu'à sa propre fiche
+      if ((await studentIdOf(u.id)) !== st.id) throw forbidden();
+      return st;
+    }
   }
+  throw forbidden();
+}
+
+/** Élève rattaché à un compte STUDENT (null pour les autres profils). */
+export async function studentIdOf(userId: string): Promise<string | null> {
+  const [r] = await db.select({ studentId: users.studentId }).from(users).where(eq(users.id, userId));
+  return r?.studentId ?? null;
 }
 
 export async function assertClassAccess(u: AuthUser, classId: string) {
   const [cls] = await db.select().from(classes).where(eq(classes.id, classId));
   if (!cls) throw notFound('Classe introuvable');
+  if (u.role === 'STUDENT') {
+    // Un élève n'accède qu'à sa propre classe
+    const sid = await studentIdOf(u.id);
+    const [st] = sid ? await db.select({ classId: students.classId }).from(students).where(eq(students.id, sid)) : [];
+    if (!st || st.classId !== classId) throw forbidden();
+    return cls;
+  }
   if (u.role === 'PARENT') {
     const kids = await parentChildIds(u.id);
     if (!kids.length) throw forbidden();
@@ -86,7 +105,7 @@ export async function assertClassSubjectWrite(u: AuthUser, classSubjectId: strin
   const [row] = await db.select({ cs: classSubjects, cls: classes }).from(classSubjects)
     .innerJoin(classes, eq(classes.id, classSubjects.classId)).where(eq(classSubjects.id, classSubjectId));
   if (!row) throw notFound('Matière de classe introuvable');
-  if (u.role === 'PARENT') throw forbidden();
+  if (u.role === 'PARENT' || u.role === 'STUDENT') throw forbidden();
   assertSameSchool(u, row.cls.schoolId);
   if (u.role === 'TEACHER' && row.cs.teacherId !== u.id) throw forbidden('Vous n’êtes pas l’enseignant de cette matière');
   return row;

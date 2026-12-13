@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { parse, zId } from '../lib/validate.js';
 import { me, requireRole } from '../middleware/auth.js';
@@ -11,13 +11,14 @@ import { computeStudentReport } from '../lib/grades.js';
 import { listHomework, listResources, timetableOf } from './academics.js';
 import { announcementsForParent } from './life.js';
 import { studentBalance } from './fees.js';
+import { spaceSettings } from '../lib/learning.js';
 
 const { students, classes, schools, guardianships, periods, academicYears, attendance, assessments, classSubjects, grades, subjects, notifications } = schema;
 export const parentRouter = Router();
 
 type ModuleName = keyof typeof ALL_MODULES;
 /** Un module désactivé par l'établissement n'est pas accessible, même par un appel direct à l'API. */
-async function assertModule(schoolId: string, m: ModuleName) {
+export async function assertModule(schoolId: string, m: ModuleName) {
   const [s] = await db.select({ settings: schools.settings }).from(schools).where(eq(schools.id, schoolId));
   if (s?.settings.modules?.[m] === false) throw forbidden('Cette rubrique n’est pas activée par l’établissement');
 }
@@ -172,4 +173,20 @@ parentRouter.get('/children/:id/fees', async (req, res) => {
 parentRouter.get('/children/:id/announcements', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
   res.json(await announcementsForParent(me(req).id, st.id));
+});
+
+/** Espace élève : progression de l'enfant (si l'établissement partage les résultats avec les familles). */
+parentRouter.get('/children/:id/learning', async (req, res) => {
+  const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
+  await assertModule(st.schoolId, 'studentSpace');
+  const [school] = await db.select().from(schools).where(eq(schools.id, st.schoolId));
+  const space = spaceSettings(school.settings);
+  if (!space.shareWithParents) throw forbidden('L’établissement ne partage pas les résultats de l’espace élève');
+  const [acc] = await db.select({ lastLoginAt: schema.users.lastLoginAt }).from(schema.users).where(and(eq(schema.users.studentId, st.id), eq(schema.users.role, 'STUDENT')));
+  const atts = await db.select({ a: schema.quizAttempts, q: schema.quizzes, s: subjects }).from(schema.quizAttempts).innerJoin(schema.quizzes, eq(schema.quizzes.id, schema.quizAttempts.quizId))
+    .innerJoin(classSubjects, eq(classSubjects.id, schema.quizzes.classSubjectId)).innerJoin(subjects, eq(subjects.id, classSubjects.subjectId))
+    .where(and(eq(schema.quizAttempts.studentId, st.id), sql`${schema.quizAttempts.submittedAt} IS NOT NULL`)).orderBy(desc(schema.quizAttempts.submittedAt)).limit(20);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.lessonProgress).where(eq(schema.lessonProgress.studentId, st.id));
+  res.json({ label: space.label, hasAccount: !!acc, lastLoginAt: acc?.lastLoginAt ?? null, lessonsDone: n,
+    recent: atts.map((r) => ({ title: r.q.title, subject: r.s.name, color: r.s.color, percent: r.a.maxScore ? Math.round((r.a.score! / r.a.maxScore) * 100) : 0, at: r.a.submittedAt })) });
 });

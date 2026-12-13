@@ -1,12 +1,12 @@
 import {
   pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, date, pgEnum, bigserial, customType,
-  uniqueIndex, index,
+  uniqueIndex, index, real, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 // ─── Énumérations ────────────────────────────────────────────────
 /** Types d'établissements du système éducatif malien. */
 export const schoolTypeEnum = pgEnum('school_type', ['PRESCOLAIRE', 'FONDAMENTAL', 'LYCEE', 'FRANCO_ARABE', 'CENTRE_FORMATION', 'SUPERIEUR', 'COMPLEXE']);
-export const roleEnum = pgEnum('role', ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'PARENT']);
+export const roleEnum = pgEnum('role', ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'PARENT', 'STUDENT']);
 export const studentStatusEnum = pgEnum('student_status', ['ACTIVE', 'ARCHIVED']);
 export const relationshipEnum = pgEnum('relationship', ['PERE', 'MERE', 'TUTEUR', 'AUTRE']);
 export const assessmentTypeEnum = pgEnum('assessment_type', ['DEVOIR', 'INTERROGATION', 'COMPOSITION']);
@@ -15,7 +15,7 @@ export const resourceKindEnum = pgEnum('resource_kind', ['EXERCICE', 'CORRIGE', 
 export const attendanceTypeEnum = pgEnum('attendance_type', ['ABSENCE', 'RETARD']);
 export const justificationEnum = pgEnum('justification_status', ['NONE', 'PENDING', 'ACCEPTED', 'REJECTED']);
 export const targetEnum = pgEnum('announcement_target', ['ALL', 'LEVEL', 'CLASS']);
-export const paymentMethodEnum = pgEnum('payment_method', ['ESPECES', 'MOBILE_MONEY', 'VIREMENT', 'AUTRE']);
+export const paymentMethodEnum = pgEnum('payment_method', ['ESPECES', 'MOBILE_MONEY', 'VIREMENT', 'CARTE', 'AUTRE']);
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => ts('created_at').defaultNow().notNull();
@@ -25,9 +25,46 @@ export type SchoolSettings = {
   periodType?: 'TRIMESTRE' | 'SEMESTRE';
   labels?: { student: string; students: string; class: string; classes: string; teacher: string };
   languages?: string[]; primaryColor?: string;
-  modules?: Partial<Record<'grades' | 'homework' | 'timetable' | 'attendance' | 'fees' | 'messaging' | 'announcements', boolean>>;
+  modules?: Partial<Record<'grades' | 'homework' | 'timetable' | 'attendance' | 'fees' | 'messaging' | 'announcements' | 'onlinePayments' | 'studentSpace', boolean>>;
+  /** Nom de l'établissement en arabe (bulletins bilingues des Écoles Franco-Arabes / médersas). */
+  nameAr?: string;
+  /** Langue des bulletins : français, arabe ou bilingue (deux colonnes). */
+  reportCardLanguage?: 'fr' | 'ar' | 'bilingue';
+  studentSpace?: StudentSpaceSettings;
+  /** Acheminement des messages aux familles (canaux, cascade, heures de silence, relais hors connexion). */
+  messaging?: MessagingPolicy;
 };
-export type NotifyPrefs = { push: boolean; sms: boolean; email: boolean };
+export type MessagingPolicy = {
+  routes?: Partial<Record<string, ('PUSH' | 'WHATSAPP' | 'TELEGRAM' | 'SIGNAL' | 'SMS' | 'EMAIL')[]>>;
+  strategy?: Partial<Record<string, 'ALL' | 'FIRST'>>;
+  smsOnlyImportant?: boolean;
+  smsTransports?: ('SMS_HTTP' | 'SMS_ANDROID' | 'SMS_MODEM')[];
+  quietHours?: { from: string; to: string } | null;
+  urgentTypes?: string[];
+  dailySmsCap?: number;
+  offlineRelay?: boolean;
+  relayAfterMinutes?: number;
+};
+/** Espace élève / étudiant / apprenant : entièrement paramétrable par établissement. */
+export type StudentSpaceSettings = {
+  /** Appellation affichée (sinon celle des libellés de l'établissement). */
+  audience?: 'ELEVE' | 'ETUDIANT' | 'APPRENANT';
+  features?: Partial<Record<'courses' | 'exercises' | 'selfAssessment' | 'grades' | 'timetable' | 'homework' | 'attendance' | 'announcements' | 'leaderboard' | 'reportCard', boolean>>;
+  /** Niveaux concernés (vide = tous), ex. ["6e", "Terminale"]. */
+  levels?: string[];
+  /** Identifiant de connexion généré : matricule ou prenom.nom. */
+  usernameFormat?: 'MATRICULE' | 'PRENOM_NOM';
+  /** Réglages par défaut des nouveaux exercices. */
+  quizDefaults?: { maxAttempts?: number; timeLimitMin?: number; showCorrection?: 'IMMEDIATE' | 'AFTER_LAST_ATTEMPT' | 'AFTER_CLOSE' | 'NEVER'; scoring?: 'BEST' | 'LAST' | 'AVERAGE'; passPercent?: number; shuffleQuestions?: boolean };
+  /** Échelle d'auto-évaluation (4 niveaux). */
+  selfScale?: [string, string, string, string];
+  /** Les parents voient les résultats des exercices de leur enfant. */
+  shareWithParents?: boolean;
+  /** Plage horaire d'accès (ex. 06:00–22:00), vide = libre. */
+  accessHours?: { from: string; to: string } | null;
+  welcomeMessage?: string;
+};
+export type NotifyPrefs = { push: boolean; sms: boolean; email: boolean; whatsapp?: boolean; telegram?: boolean; signal?: boolean };
 
 // ─── Établissements & utilisateurs ───────────────────────────────
 export const schools = pgTable('schools', {
@@ -71,6 +108,10 @@ export const users = pgTable('users', {
   updatedAt: ts('updated_at').defaultNow().notNull(),
   notifyPrefs: jsonb('notify_prefs').$type<NotifyPrefs>().notNull().default({ push: true, sms: true, email: true }),
   locale: text('locale').notNull().default('fr'),
+  /** Compte élève/étudiant/apprenant : élève rattaché (rôle STUDENT). */
+  studentId: uuid('student_id').references((): AnyPgColumn => students.id, { onDelete: 'cascade' }),
+  /** Identifiant de connexion des comptes élèves (souvent le matricule). */
+  username: text('username'),
   createdAt: createdAt(),
 }, (t) => [index('users_school_role_idx').on(t.schoolId, t.role)]);
 
@@ -335,6 +376,8 @@ export const notifications = pgTable('notifications', {
   sms: boolean('sms').notNull().default(false),
   /** Date d'envoi push/SMS/e-mail par le dispatcher (null = à envoyer). */
   dispatchedAt: ts('dispatched_at'),
+  /** Nœud local qui a relayé la notification (modem GSM…) pendant une coupure d'Internet. */
+  relayedBy: text('relayed_by'),
   createdAt: createdAt(),
 }, (t) => [index('notifications_user_idx').on(t.userId, t.createdAt), index('notifications_dispatch_idx').on(t.dispatchedAt)]);
 
@@ -512,4 +555,224 @@ export const smsSenders = pgTable('sms_senders', {
   submittedAt: ts('submitted_at'),
   decidedAt: ts('decided_at'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+// ─── Paiement en ligne (mobile money, cartes) ────────────────────
+export type OnlinePaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+export interface GatewaySettings {
+  /** Moyens proposés par cette passerelle (ORANGE_MONEY, MOOV_MONEY, WAVE, SAMA_MONEY, CARD…). */
+  methods?: string[];
+  /** Frais : à la charge de l'établissement (ABSORB) ou ajoutés au montant payé par la famille (PASS). */
+  feePolicy?: 'ABSORB' | 'PASS';
+  feePercent?: number; feeFixed?: number;
+  minAmount?: number; maxAmount?: number;
+  /** Ordre d'affichage côté parents. */
+  position?: number;
+  /** Paramètres non secrets propres au connecteur (pays, identifiant de site, URL de base…). */
+  options?: Record<string, string>;
+  /** Paiement partiel autorisé (sinon le solde exact du frais). */
+  allowPartial?: boolean;
+  /** Durée de validité d'une demande de paiement (minutes). */
+  expiryMinutes?: number;
+}
+export const paymentGateways = pgTable('payment_gateways', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  connector: text('connector').notNull(),
+  label: text('label').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  mode: text('mode').$type<'sandbox' | 'live'>().notNull().default('sandbox'),
+  /** Identifiants chiffrés (AES-256-GCM), jamais renvoyés en clair. */
+  credentialsEnc: text('credentials_enc'),
+  settings: jsonb('settings').$type<GatewaySettings>().notNull().default({}),
+  /** Secret propre à la passerelle, inclus dans l'URL de notification (webhook). */
+  webhookSecret: text('webhook_secret').notNull(),
+  lastTestAt: ts('last_test_at'),
+  lastTestOk: boolean('last_test_ok'),
+  lastTestMessage: text('last_test_message'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export const onlinePayments = pgTable('online_payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  feeItemId: uuid('fee_item_id').references(() => feeItems.id, { onDelete: 'set null' }),
+  payerId: uuid('payer_id').references(() => users.id, { onDelete: 'set null' }),
+  gatewayId: uuid('gateway_id').references(() => paymentGateways.id, { onDelete: 'set null' }),
+  method: text('method').notNull(),
+  connector: text('connector').notNull(),
+  reference: text('reference').notNull().unique(),
+  amount: integer('amount').notNull(),
+  fees: integer('fees').notNull().default(0),
+  total: integer('total').notNull(),
+  currency: text('currency').notNull().default('XOF'),
+  status: text('status').$type<OnlinePaymentStatus>().notNull().default('PENDING'),
+  providerRef: text('provider_ref'),
+  checkoutUrl: text('checkout_url'),
+  payerPhone: text('payer_phone'),
+  paymentId: uuid('payment_id').references(() => payments.id, { onDelete: 'set null' }),
+  failureReason: text('failure_reason'),
+  providerData: jsonb('provider_data').$type<Record<string, unknown>>().notNull().default({}),
+  expiresAt: ts('expires_at').notNull(),
+  completedAt: ts('completed_at'),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export const paymentEvents = pgTable('payment_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'cascade' }),
+  onlinePaymentId: uuid('online_payment_id').references(() => onlinePayments.id, { onDelete: 'cascade' }),
+  gatewayId: uuid('gateway_id').references(() => paymentGateways.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull(),
+  signatureOk: boolean('signature_ok'),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+// ─── Canaux de communication (SMS, modem GSM, WhatsApp, Telegram, Signal) ──
+export type ChannelKind = 'SMS_HTTP' | 'SMS_MODEM' | 'SMS_ANDROID' | 'WHATSAPP' | 'TELEGRAM' | 'SIGNAL' | 'EMAIL';
+export const channelConfigs = pgTable('channel_configs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** null = configuration de la plateforme (super-administrateur). */
+  schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'cascade' }),
+  channel: text('channel').$type<ChannelKind>().notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  /** Instance qui porte le canal (modem branché sur le serveur local) ; null = toutes. */
+  nodeId: text('node_id'),
+  configEnc: text('config_enc'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  lastTestAt: ts('last_test_at'),
+  lastTestOk: boolean('last_test_ok'),
+  lastTestMessage: text('last_test_message'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export const userChannels = pgTable('user_channels', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  channel: text('channel').$type<'WHATSAPP' | 'TELEGRAM' | 'SIGNAL'>().notNull(),
+  address: text('address'),
+  linkCode: text('link_code'),
+  linkExpiresAt: ts('link_expires_at'),
+  verifiedAt: ts('verified_at'),
+  createdAt: createdAt(),
+});
+export const messageDeliveries = pgTable('message_deliveries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'cascade' }),
+  notificationId: uuid('notification_id').references(() => notifications.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  channel: text('channel').notNull(),
+  status: text('status').notNull(),
+  error: text('error'),
+  nodeId: text('node_id'),
+  createdAt: createdAt(),
+});
+
+// ─── Espace élève : cours, exercices, auto-évaluation ────────────
+export const courses = pgTable('courses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  color: text('color'),
+  status: text('status').$type<'DRAFT' | 'PUBLISHED' | 'ARCHIVED'>().notNull().default('DRAFT'),
+  publishAt: ts('publish_at'),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export const courseLessons = pgTable('course_lessons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  courseId: uuid('course_id').notNull().references(() => courses.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  /** Contenu en Markdown simplifié (titres, listes, gras, liens, formules simples). */
+  content: text('content').notNull().default(''),
+  videoUrl: text('video_url'),
+  durationMin: integer('duration_min'),
+  position: integer('position').notNull().default(0),
+  published: boolean('published').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export interface QuizSettings {
+  /** Nombre de tentatives (0 = illimité). */
+  maxAttempts?: number;
+  /** Durée limite en minutes (0 = sans limite). */
+  timeLimitMin?: number;
+  shuffleQuestions?: boolean;
+  /** Quand montrer la correction : immédiatement, après la dernière tentative, après la fermeture, jamais. */
+  showCorrection?: 'IMMEDIATE' | 'AFTER_LAST_ATTEMPT' | 'AFTER_CLOSE' | 'NEVER';
+  /** Note retenue : meilleure, dernière ou moyenne des tentatives. */
+  scoring?: 'BEST' | 'LAST' | 'AVERAGE';
+  /** Seuil de réussite (%). */
+  passPercent?: number;
+  opensAt?: string | null; closesAt?: string | null;
+}
+export const quizzes = pgTable('quizzes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  courseId: uuid('course_id').references(() => courses.id, { onDelete: 'set null' }),
+  lessonId: uuid('lesson_id').references(() => courseLessons.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  kind: text('kind').$type<'PRACTICE' | 'ASSESSED' | 'SELF_EVAL'>().notNull().default('PRACTICE'),
+  settings: jsonb('settings').$type<QuizSettings>().notNull().default({}),
+  status: text('status').$type<'DRAFT' | 'PUBLISHED' | 'CLOSED'>().notNull().default('DRAFT'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export type QuestionType = 'SINGLE' | 'MULTIPLE' | 'TRUE_FALSE' | 'NUMERIC' | 'SHORT_TEXT';
+export const quizQuestions = pgTable('quiz_questions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  quizId: uuid('quiz_id').notNull().references(() => quizzes.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull().default(0),
+  type: text('type').$type<QuestionType>().notNull(),
+  prompt: text('prompt').notNull(),
+  choices: jsonb('choices').$type<string[]>().notNull().default([]),
+  /** SINGLE : index ; MULTIPLE : index[] ; TRUE_FALSE : booléen ; NUMERIC : { value, tolerance } ; SHORT_TEXT : réponses acceptées. */
+  answer: jsonb('answer').$type<unknown>().notNull(),
+  points: real('points').notNull().default(1),
+  explanation: text('explanation').notNull().default(''),
+  competency: text('competency'),
+});
+export const quizAttempts = pgTable('quiz_attempts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  quizId: uuid('quiz_id').notNull().references(() => quizzes.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  startedAt: ts('started_at').notNull().defaultNow(),
+  submittedAt: ts('submitted_at'),
+  score: real('score'),
+  maxScore: real('max_score'),
+  answers: jsonb('answers').$type<Record<string, unknown>>().notNull().default({}),
+  details: jsonb('details').$type<Record<string, { correct: boolean; points: number }>>().notNull().default({}),
+  questionOrder: jsonb('question_order').$type<string[]>().notNull().default([]),
+});
+export const lessonProgress = pgTable('lesson_progress', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  lessonId: uuid('lesson_id').notNull().references(() => courseLessons.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  completedAt: ts('completed_at').notNull().defaultNow(),
+});
+export const selfAssessments = pgTable('self_assessments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  schoolId: uuid('school_id'),
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  classSubjectId: uuid('class_subject_id').notNull().references(() => classSubjects.id, { onDelete: 'cascade' }),
+  competency: text('competency').notNull(),
+  /** 1 = je découvre · 2 = je progresse · 3 = je maîtrise · 4 = je peux l'expliquer */
+  level: integer('level').notNull(),
+  note: text('note').notNull().default(''),
+  createdAt: createdAt(),
 });

@@ -61,6 +61,11 @@ const FKS: Record<string, Record<string, string>> = {
   notifications: { user_id: 'users', student_id: 'students' },
   fee_items: { year_id: 'academic_years', class_id: 'classes' }, payments: { student_id: 'students', fee_item_id: 'fee_items', recorded_by: 'users' },
   audit_logs: {}, brandings: {}, brand_assets: {}, custom_domains: {},
+  courses: { class_subject_id: 'class_subjects', created_by: 'users' }, course_lessons: { course_id: 'courses' },
+  quizzes: { class_subject_id: 'class_subjects', course_id: 'courses', lesson_id: 'course_lessons', created_by: 'users' },
+  quiz_questions: { quiz_id: 'quizzes' }, quiz_attempts: { quiz_id: 'quizzes', student_id: 'students' },
+  lesson_progress: { lesson_id: 'course_lessons', student_id: 'students' },
+  self_assessments: { student_id: 'students', class_subject_id: 'class_subjects' },
 };
 /** Références qui doivent désigner un compte parent (jamais un personnel ni un super-administrateur). */
 const PARENT_REFS = new Set(['guardianships.parent_id', 'conversations.parent_id']);
@@ -106,7 +111,9 @@ async function authorizeIncoming(node: Node, c: Change, pending: Pending): Promi
   if (c.tableName === 'users') {
     if (c.op === 'D') return 'suppression de compte interdite depuis une instance locale';
     const role = String(row!.role);
-    if (!['SCHOOL_ADMIN', 'TEACHER', 'PARENT'].includes(role)) return 'rôle interdit';
+    if (!['SCHOOL_ADMIN', 'TEACHER', 'PARENT', 'STUDENT'].includes(role)) return 'rôle interdit';
+    // Compte élève : rattaché à un élève du même établissement
+    if (role === 'STUDENT' && row!.student_id && !(await refAllowed(node, 'users', 'student_id', 'students', String(row!.student_id), pending))) return 'élève hors périmètre';
     const cur = await one(`SELECT ${PARENT_IDENTITY.join(', ')} FROM users WHERE id = $1`, [c.pk]);
     if (cur && cur.role !== role) return 'changement de rôle interdit';
     if (role !== 'PARENT') return row!.school_id === node.schoolId && (!cur || cur.school_id === node.schoolId) ? null : 'personnel d’un autre établissement';

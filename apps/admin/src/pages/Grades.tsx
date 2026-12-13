@@ -177,6 +177,7 @@ export function ReportsPage() {
     onError: (e) => toast('error', (e as Error).message),
   });
   const subjects = data?.students[0]?.subjects ?? [];
+  const [lang, setLang] = useState('');
   const sorted = [...(data?.students ?? [])].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
   return (
     <>
@@ -185,6 +186,10 @@ export function ReportsPage() {
         <select className="input w-48" value={cid} onChange={(e) => setClassId(e.target.value)}>{classes.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select className="input w-44" value={pid} onChange={(e) => setPeriodId(e.target.value)}>{year?.periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />Inclure les brouillons (simulation)</label>
+        <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">Langue des bulletins
+          <select className="input w-52" value={lang} onChange={(e) => setLang(e.target.value)}>
+            <option value="">Réglage de l’établissement</option><option value="fr">Français</option><option value="bilingue">Bilingue français / arabe</option><option value="ar">Arabe (العربية)</option>
+          </select></label>
       </div>
       {isLoading || !data ? <Spinner /> : (
         <>
@@ -211,7 +216,7 @@ export function ReportsPage() {
                       {st.subjects.map((s) => <td key={s.classSubjectId} className={`td text-center tabular-nums ${gradeColor(s.average, data.scale)}`}>{fmtNum(s.average)}</td>)}
                       <td className={`td text-center font-semibold tabular-nums ${gradeColor(st.generalAverage, data.scale)}`}>{fmtNum(st.generalAverage)}</td>
                       <td className="td whitespace-nowrap">
-                        <button className="btn-ghost p-1.5" title="Bulletin PDF" onClick={() => openFile(`/students/${st.studentId}/report-card.pdf?periodId=${pid}`).catch((e) => toast('error', e.message))}><FileDown className="size-4" /></button>
+                        <button className="btn-ghost p-1.5" title="Bulletin PDF" onClick={() => openFile(`/students/${st.studentId}/report-card.pdf?periodId=${pid}${lang ? `&lang=${lang}` : ''}`).catch((e) => toast('error', e.message))}><FileDown className="size-4" /></button>
                         <button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => setComment({ studentId: st.studentId, name: `${st.firstName} ${st.lastName}`, text: st.generalComment ?? '' })}>{st.generalComment ? 'Appréciation ✓' : 'Appréciation'}</button>
                       </td>
                     </tr>

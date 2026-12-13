@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, BookOpen, CalendarX, ChevronRight, Clock, CreditCard, Megaphone, Pin, School } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarX, ChevronRight, Clock, CreditCard, GraduationCap, Megaphone, Pin, School } from 'lucide-react';
 import { cachedGet } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useChildren } from '../lib/children';
@@ -8,6 +8,20 @@ import { fmtDate, fmtMoney, fmtNum, gradeColor } from '../lib/format';
 import type { ChildSummary, Dashboard } from '../lib/types';
 import { ChildAvatar, CHILD_COLORS } from '../components/Layout';
 import { Spinner } from '../components/ui';
+
+/** Espace élève : activité de l'enfant (leçons suivies, derniers exercices), si l'établissement la partage. */
+function LearningStrip({ childId }: { childId: string }) {
+  const q = useQuery({ queryKey: ['child-learning', childId], queryFn: () => cachedGet<{ label: { space: string }; hasAccount: boolean; lastLoginAt: string | null; lessonsDone: number; recent: { title: string; subject: string; color: string; percent: number; at: string }[] }>(`/parent/children/${childId}/learning`), retry: false });
+  if (!q.data?.hasAccount) return null;
+  const d = q.data;
+  return (
+    <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50/50 p-3">
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-brand-800"><GraduationCap className="size-3.5" />{d.label.space}</div>
+      <div className="mt-1 text-xs text-slate-600">{d.lessonsDone} leçon(s) suivie(s){d.lastLoginAt ? ` · dernière connexion le ${fmtDate(d.lastLoginAt, { day: 'numeric', month: 'short' })}` : ''}</div>
+      {d.recent.slice(0, 2).map((r, i) => <div key={i} className="mt-1.5 flex items-center gap-2 text-sm"><span className="size-2 rounded-full" style={{ background: r.color }} /><span className="min-w-0 flex-1 truncate">{r.title}</span><b className={r.percent >= 50 ? 'text-emerald-700' : 'text-red-600'}>{r.percent}%</b></div>)}
+    </div>
+  );
+}
 
 function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
   const { select } = useChildren();
@@ -65,6 +79,8 @@ function ChildCard({ s, index }: { s: ChildSummary; index: number }) {
           {mod.attendance !== false && <button onClick={() => go('/absences')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><CalendarX className="mx-auto mb-1 size-4 text-amber-600" /><strong className="text-sm">{s.absences30d}</strong> abs. · {s.lates30d} ret.<div className="text-slate-400">30 jours</div></button>}
           {mod.fees !== false && <button onClick={() => go('/frais')} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50"><CreditCard className={`mx-auto mb-1 size-4 ${s.fees.overdue ? 'text-red-600' : 'text-emerald-600'}`} /><strong className="text-sm">{s.fees.balance > 0 ? fmtMoney(s.fees.balance, '') : 'À jour'}</strong><div className="text-slate-400">{s.fees.balance > 0 ? `${s.fees.currency} restants` : 'frais'}</div></button>}
         </div>
+
+        {mod.studentSpace !== false && <LearningStrip childId={c.id} />}
 
         {s.upcomingHomework.length > 0 && (
           <div className="mt-4">

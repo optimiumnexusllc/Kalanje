@@ -3,7 +3,7 @@ const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
 const KEY = 'kalanje.parent.session';
 
 export interface SessionUser {
-  id: string; role: 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT'; firstName: string; lastName: string;
+  id: string; role: 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT'; firstName: string; lastName: string; username?: string | null; studentId?: string | null;
   email: string | null; phone: string | null; schoolId: string | null; school: { id: string; name: string } | null; mustChangePassword: boolean; notifyPrefs?: { push: boolean; sms: boolean; email: boolean };
 }
 interface Session { accessToken: string; refreshToken: string; user: SessionUser; schoolId?: string | null }

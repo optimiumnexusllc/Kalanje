@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3, BookOpen, Building2, CalendarCheck, ChevronDown, ClipboardList, CornerDownLeft, CreditCard, GraduationCap, LayoutDashboard, LogOut, Megaphone,
-  Menu, MessageSquare, MessageSquareText, Palette, School, ScrollText, Search, Settings, UserCog, Users, X, NotebookPen, RefreshCw, ShieldCheck,
+  Menu, MessageSquare, MessageSquareText, Palette, Wallet, Radio, School, ScrollText, Search, Settings, UserCog, Users, X, NotebookPen, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { activeSchoolId, api, qs, setActiveSchool } from '../lib/api';
@@ -29,15 +29,18 @@ const NAV: { section: string; items: Item[] }[] = [
   { section: 'Pédagogie', items: [
     { to: '/notes', label: 'Notes & évaluations', icon: <NotebookPen className="size-4" />, module: 'grades', keywords: 'devoirs compositions saisie' },
     { to: '/resultats', label: 'Résultats & bulletins', icon: <BarChart3 className="size-4" />, module: 'grades', keywords: 'moyennes rangs pdf' },
+    { to: '/espace-eleve', label: 'Espace élève', icon: <GraduationCap className="size-4" />, module: 'studentSpace', keywords: 'cours en ligne exercices qcm quiz auto-évaluation apprenant étudiant comptes' },
     { to: '/devoirs', label: 'Devoirs & ressources', icon: <BookOpen className="size-4" />, module: 'homework', keywords: 'cahier de textes cours' },
   ] },
   { section: 'Vie scolaire', items: [
     { to: '/appel', label: 'Absences & retards', icon: <CalendarCheck className="size-4" />, module: 'attendance', keywords: 'appel présence justificatifs' },
+    { to: '/canaux', label: 'Canaux de communication', icon: <Radio className="size-4" />, roles: ADM, keywords: 'sms modem gsm whatsapp telegram signal coupure internet' },
     { to: '/annonces', label: 'Annonces', icon: <Megaphone className="size-4" />, module: 'announcements', keywords: 'communiqués sms' },
     { to: '/messages', label: 'Messagerie', icon: <MessageSquare className="size-4" />, module: 'messaging', keywords: 'conversations' },
   ] },
   { section: 'Gestion', items: [
     { to: '/frais', label: 'Frais de scolarité', icon: <CreditCard className="size-4" />, roles: ADM, module: 'fees', keywords: 'paiements reçus mobile money' },
+    { to: '/paiement-en-ligne', label: 'Paiement en ligne', icon: <Wallet className="size-4" />, roles: ADM, module: 'onlinePayments', keywords: 'orange money moov wave sama cinetpay paydunya carte passerelle' },
     { to: '/personnalisation', label: 'Personnalisation', icon: <Palette className="size-4" />, roles: ADM, keywords: 'marque blanche logo couleurs thème domaine' },
     { to: '/parametres', label: 'Paramètres', icon: <Settings className="size-4" />, roles: ADM, keywords: 'modules barème périodes' },
     { to: '/audit', label: 'Journal d’audit', icon: <ScrollText className="size-4" />, roles: ADM, keywords: 'traçabilité historique' },
@@ -227,7 +230,7 @@ export function Layout() {
         </header>
         <main className="flex-1 overflow-y-auto">
           <div key={loc.pathname} className="animate-page mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
-            {user.role === 'SUPER_ADMIN' && !activeSchoolId() && !['/etablissements', '/personnalisation', '/securite', '/expediteurs-sms'].includes(loc.pathname)
+            {user.role === 'SUPER_ADMIN' && !activeSchoolId() && !['/etablissements', '/personnalisation', '/securite', '/expediteurs-sms', '/canaux'].includes(loc.pathname)
               ? <div className="card flex items-center gap-3 p-6 text-sm text-slate-600"><ClipboardList className="size-5 text-brand-600" />Choisissez un établissement dans le menu de gauche pour accéder à ses données, ou gérez les <NavLink className="font-medium text-brand-600 underline" to="/etablissements">établissements</NavLink> et la <NavLink className="font-medium text-brand-600 underline" to="/personnalisation">marque de la plateforme</NavLink>.</div>
               : <Outlet />}
           </div>

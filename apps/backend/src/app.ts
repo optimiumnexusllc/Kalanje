@@ -19,6 +19,11 @@ import { publicRouter } from './routes/public.js';
 import { syncAdminRouter, syncEnrollRouter, syncNodeRouter } from './routes/sync.js';
 import { brandingPublicRouter, brandingRouter, receiveBrandAsset } from './routes/branding.js';
 import { upload } from './middleware/upload.js';
+import { channelsRouter, parentChannelsRouter } from './routes/channels.js';
+import { learningRouter, studentAccountsRouter } from './routes/learning.js';
+import { studentRouter } from './routes/student.js';
+import { forbidden } from './lib/errors.js';
+import { paymentsAdminRouter, paymentsParentRouter, paymentsPublicRouter } from './routes/payments.js';
 import fs from 'node:fs';
 import { adminPool } from './db/index.js';
 
@@ -66,6 +71,8 @@ export function createApp() {
   // Synchronisation machine-à-machine : corps volumineux autorisés, jeton d'instance
   app.use('/api/sync/enroll', express.json({ limit: '4kb' }), syncEnrollRouter);
   app.use('/api/sync', express.json({ limit: '20mb' }), syncNodeRouter);
+  // Notifications des opérateurs de paiement : corps brut (vérification des signatures HMAC)
+  app.use('/api/public/pay', paymentsPublicRouter);
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/public', brandingPublicRouter);
   app.use('/api/public', publicRouter);
@@ -85,8 +92,21 @@ export function createApp() {
     });
     mw(req, res, next);
   }, dbContext);
+  // Comptes élèves : uniquement leur espace (et les pièces jointes de leurs cours), jamais l'API du personnel ni des parents
+  api.use((req, _res, next) => {
+    if (req.user?.role !== 'STUDENT') return next();
+    const ok = req.path.startsWith('/student/') || (req.method === 'GET' && /^\/files\/[0-9a-f-]{36}$/i.test(req.path));
+    next(ok ? undefined : forbidden('Espace réservé au personnel et aux familles'));
+  });
+  api.use('/student', studentRouter);
   api.use('/branding', brandingRouter);
+  api.use('/parent', paymentsParentRouter);
   api.use('/parent', parentRouter);
+  api.use('/payments-online', paymentsAdminRouter);
+  api.use('/channels', channelsRouter);
+  api.use('/me/channels', parentChannelsRouter);
+  api.use(learningRouter);
+  api.use(studentAccountsRouter);
   api.use('/admin', adminRouter);
   api.use('/sync-admin', syncAdminRouter);
   api.use(structureRouter);

@@ -51,6 +51,9 @@ services:
       CENTRAL_URL: ${CENTRAL_URL:?ex. https://api.kalanje.com}
       SYNC_INTERVAL_SEC: ${SYNC_INTERVAL_SEC:-30}
       DISPATCH_NOTIFICATIONS: "false"
+    # Modem GSM / clé 3G (facultatif) : SMS aux familles pendant une coupure d'Internet
+    devices: ["${KALANJE_MODEM_DEVICE:-/dev/null}:/dev/kalanje-modem"]
+    group_add: [dialout]
     volumes: [uploads:/data/uploads]
     networks: [backend, frontend]
 

@@ -3,7 +3,7 @@
  * un parent ayant 3 enfants dans 2 écoles, notes, devoirs, absences, frais, messages.
  * ATTENTION : vide toutes les tables avant insertion (usage développement / démo uniquement).
  */
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { adminDb as db, adminPool as pool, appPool, schema as S } from './index.js';
 import { settingsFor } from '../lib/tenantTemplates.js';
 import { provisionSchool } from '../lib/provision.js';
@@ -320,10 +320,30 @@ export async function seedDatabase(opts: { quiet?: boolean } = {}) {
     await db.insert(S.users).values({ schoolId: r.school.id, role: 'SCHOOL_ADMIN', firstName: 'Directeur', lastName: def.code, email: def.admin, passwordHash: pw.dir, mustChangePassword: false });
     const [cls] = await db.insert(S.classes).values({ schoolId: r.school.id, yearId: r.year.id, name: def.cls[0], level: def.cls[1] }).returning();
     await db.insert(S.classSubjects).values(r.subjects.map((sub) => ({ classId: cls.id, subjectId: sub.id, coefficient: 2 })));
-    await db.insert(S.students).values(Array.from({ length: 12 }, (_, i) => ({
+    const sts = await db.insert(S.students).values(Array.from({ length: 12 }, (_, i) => ({
       schoolId: r.school.id, matricule: `${def.code}2026${String(i + 1).padStart(4, '0')}`, firstName: pick(i % 2 ? FIRST_F : FIRST_M), lastName: pick(LAST),
       gender: i % 2 ? 'F' : 'M', classId: cls.id,
-    })));
+    }))).returning();
+    if (def.code === 'MNI') {
+      // Médersa : bulletin bilingue français / arabe (1er trimestre composé et publié)
+      await db.update(S.schools).set({ settings: { ...r.school.settings, nameAr: 'مدرسة نور العلم', reportCardLanguage: 'bilingue' } }).where(eq(S.schools.id, r.school.id));
+      const css = await db.select().from(S.classSubjects).where(eq(S.classSubjects.classId, cls.id));
+      const p1 = r.periods[0];
+      for (const st of sts) level.set(st.id, 9 + rand() * 8);
+      for (const cs of css) {
+        for (const [i, d] of [{ t: 'Devoir n°1', type: 'DEVOIR' as const, w: 1 }, { t: 'Composition', type: 'COMPOSITION' as const, w: 2 }].entries()) {
+          const [a] = await db.insert(S.assessments).values({ classSubjectId: cs.id, periodId: p1.id, title: d.t, type: d.type, date: iso(addDays(new Date(p1.startDate), 20 + i * 30)), maxScore: 20, weight: d.w, status: 'PUBLISHED', publishedAt: new Date() }).returning();
+          await db.insert(S.grades).values(sts.map((st) => ({ assessmentId: a.id, studentId: st.id, absent: false, score: scoreFor(st.id, 20) })));
+        }
+      }
+      const arRemarks = ['تلميذ مجتهد، واصل على هذا النهج', 'نتائج مرضية، يمكنك أن تفعل أفضل', 'عمل جيد ومواظبة حسنة', 'يجب بذل مزيد من الجهد في الحفظ'];
+      const subjectRemarks: Record<string, string[]> = { AR: ['ممتاز في القواعد', 'تعبير جيد'], CORAN: ['حفظ متقن', 'تجويد حسن'], FR: ['Bonne expression écrite', 'Doit lire davantage'], MATH: ['Raisonnement solide', 'Calcul à revoir'] };
+      const subs = await db.select().from(S.subjects).where(eq(S.subjects.schoolId, r.school.id));
+      await db.insert(S.reportComments).values(sts.flatMap((st) => [
+        { studentId: st.id, periodId: p1.id, classSubjectId: null, comment: pick(arRemarks) },
+        ...css.flatMap((cs) => { const code = subs.find((x) => x.id === cs.subjectId)?.code ?? ''; return subjectRemarks[code] ? [{ studentId: st.id, periodId: p1.id, classSubjectId: cs.id, comment: pick(subjectRemarks[code]) }] : []; }),
+      ]));
+    }
   }
 
   // ─── Marque blanche : chaque établissement peut porter sa propre identité ───
@@ -352,11 +372,135 @@ export async function seedDatabase(opts: { quiet?: boolean } = {}) {
     { schoolId: provisioned.MNI, sender: 'MedersaNour', status: 'PENDING', provider: 'manuel', requestedAt: addDays(today, -2) },
   ]);
 
+  // ─── Espace élève : cours, exercices, auto-évaluation (10e Sciences, Lycée L’Excellence) ───
+  const sci = classMap['LPE:10e Sciences'];
+  const csOf = (code: string) => sci.cs.find((c) => c.code === code)!;
+  const moussa = kidsIds.find((k) => k.firstName === 'Moussa')!;
+  const pwStudent = await hashPassword('Eleve@2026');
+  const classmates = allStudents.filter((s) => s.key === 'LPE:10e Sciences').map((s) => s.st);
+  const learners = [moussa, ...classmates.filter((x) => x.id !== moussa.id).slice(0, 17)];
+  await db.insert(S.users).values(learners.map((st) => ({
+    schoolId: schoolA.id, role: 'STUDENT' as const, studentId: st.id, firstName: st.firstName, lastName: st.lastName, passwordHash: pwStudent, mustChangePassword: st.id !== moussa.id,
+    username: st.id === moussa.id ? 'moussa.traore' : st.matricule.toLowerCase(), notifyPrefs: { push: true, sms: false, email: false }, lastLoginAt: addDays(today, -Math.floor(rand() * 5)),
+  })));
+  await db.update(S.schools).set({ settings: { ...schoolA.settings, studentSpace: { features: { leaderboard: true }, welcomeMessage: 'Bienvenue dans ton espace ! Révise à ton rythme, entraîne-toi et suis tes progrès.' } } }).where(eq(S.schools.id, schoolA.id));
+  const courseDefs = [
+    { cs: csOf('MATH'), title: 'Fonctions affines', description: 'Reconnaître, représenter et utiliser une fonction affine.', color: '#2563eb', lessons: [
+      { title: 'Définition et vocabulaire', min: 15, content: '## Qu’est-ce qu’une fonction affine ?\n\nUne **fonction affine** associe à tout nombre *x* le nombre **f(x) = ax + b**, où *a* et *b* sont deux réels fixés.\n\n- *a* est le **coefficient directeur** ;\n- *b* est l’**ordonnée à l’origine**.\n\n> Exemple : f(x) = 3x − 2 est affine avec a = 3 et b = −2.\n\n### Cas particuliers\n\n1. Si b = 0, f est **linéaire** : f(x) = ax.\n2. Si a = 0, f est **constante** : f(x) = b.' },
+      { title: 'Représentation graphique', min: 20, video: 'https://www.youtube.com/watch?v=xbfW1sYQ1kM', content: '## Une droite\n\nLa courbe d’une fonction affine est une **droite**.\n\n- Elle coupe l’axe des ordonnées au point **(0 ; b)**.\n- Quand *x* augmente de 1, *f(x)* augmente de **a**.\n\n### Méthode\n\nPour tracer la droite, on calcule **deux points** puis on les relie à la règle.' },
+      { title: 'Sens de variation', min: 10, content: '## Croissante ou décroissante ?\n\n- Si **a > 0**, la fonction est **croissante**.\n- Si **a < 0**, elle est **décroissante**.\n- Si **a = 0**, elle est **constante**.\n\n*Astuce : regardez le signe du coefficient directeur.*' },
+    ] },
+    { cs: csOf('PC'), title: 'Le circuit électrique', description: 'Dipôles, intensité, tension et loi d’Ohm.', color: '#0891b2', lessons: [
+      { title: 'Intensité et tension', min: 20, content: '## Deux grandeurs\n\n- L’**intensité** *I* se mesure en **ampères (A)** avec un ampèremètre branché **en série**.\n- La **tension** *U* se mesure en **volts (V)** avec un voltmètre branché **en dérivation**.' },
+      { title: 'La loi d’Ohm', min: 15, content: '## U = R × I\n\nPour un conducteur ohmique de résistance **R** (en ohms, Ω) : **U = R × I**.\n\n> Exemple : R = 100 Ω et I = 0,05 A donnent U = 5 V.' },
+    ] },
+    { cs: csOf('FR'), title: 'Le récit', description: 'Narrateur, point de vue et temps du récit.', color: '#dc2626', lessons: [
+      { title: 'Le narrateur et le point de vue', min: 15, content: '## Qui raconte ?\n\n- **Interne** : on voit par les yeux d’un personnage.\n- **Externe** : on voit les faits de l’extérieur.\n- **Omniscient** : le narrateur sait tout, même les pensées.\n\n*Lecture conseillée : « L’Enfant noir » de Camara Laye.*' },
+      { title: 'Les temps du récit', min: 10, content: '## Passé simple et imparfait\n\n- Le **passé simple** exprime les actions de premier plan.\n- L’**imparfait** décrit le décor et les habitudes.' },
+    ] },
+    { cs: csOf('SVT'), title: 'La cellule, unité du vivant', description: 'Organisation et diversité des cellules.', color: '#16a34a', lessons: [
+      { title: 'Observer une cellule', min: 20, video: 'https://www.youtube.com/watch?v=URUJD5NEXC8', content: '## Au microscope\n\nToute cellule possède une **membrane**, un **cytoplasme** et un **noyau** (cellules eucaryotes).\n\nLa cellule végétale a en plus une **paroi** et des **chloroplastes**.' },
+    ] },
+  ];
+  const lessonIds: Record<string, string[]> = {};
+  for (const [i, c] of courseDefs.entries()) {
+    const [course] = await db.insert(S.courses).values({ classSubjectId: c.cs.id, title: c.title, description: c.description, color: c.color, status: 'PUBLISHED', position: i, createdBy: c.cs.teacherId }).returning();
+    const ls = await db.insert(S.courseLessons).values(c.lessons.map((l, j) => ({ courseId: course.id, title: l.title, content: l.content, durationMin: l.min, videoUrl: (l as { video?: string }).video ?? null, position: j }))).returning();
+    lessonIds[c.title] = ls.map((l) => l.id);
+    (c as { id?: string }).id = course.id;
+  }
+  type Q = { type: 'SINGLE' | 'MULTIPLE' | 'TRUE_FALSE' | 'NUMERIC' | 'SHORT_TEXT'; prompt: string; choices?: string[]; answer: unknown; explanation: string; competency: string; points?: number };
+  const quizDefs: { cs: typeof sci.cs[number]; course: string; title: string; kind: 'PRACTICE' | 'ASSESSED' | 'SELF_EVAL'; show: string; questions: Q[] }[] = [
+    { cs: csOf('MATH'), course: 'Fonctions affines', title: 'Fonctions affines — entraînement', kind: 'PRACTICE', show: 'IMMEDIATE', questions: [
+      { type: 'SINGLE', prompt: 'Quelle fonction est affine ?', choices: ['f(x) = x² + 1', 'f(x) = 3x − 2', 'f(x) = 1/x', 'f(x) = √x'], answer: 1, explanation: 'Elle s’écrit ax + b avec a = 3 et b = −2.', competency: 'Reconnaître une fonction affine' },
+      { type: 'NUMERIC', prompt: 'f(x) = 2x + 5. Calculez f(3).', answer: { value: 11, tolerance: 0 }, explanation: 'f(3) = 2 × 3 + 5 = 11.', competency: 'Calculer une image' },
+      { type: 'TRUE_FALSE', prompt: 'La fonction f(x) = −4x + 1 est croissante.', answer: false, explanation: 'Le coefficient directeur −4 est négatif : la fonction est décroissante.', competency: 'Sens de variation' },
+      { type: 'MULTIPLE', prompt: 'Cochez les fonctions linéaires.', choices: ['f(x) = 5x', 'f(x) = x + 1', 'f(x) = −0,5x', 'f(x) = 7'], answer: [0, 2], explanation: 'Une fonction linéaire s’écrit ax (b = 0).', competency: 'Reconnaître une fonction affine' },
+      { type: 'SHORT_TEXT', prompt: 'Comment appelle-t-on le nombre a dans f(x) = ax + b ?', answer: ['coefficient directeur', 'le coefficient directeur', 'pente'], explanation: 'a est le coefficient directeur (ou pente) de la droite.', competency: 'Vocabulaire' },
+    ] },
+    { cs: csOf('MATH'), course: 'Fonctions affines', title: 'Interrogation en ligne : droites', kind: 'ASSESSED', show: 'AFTER_LAST_ATTEMPT', questions: [
+      { type: 'NUMERIC', prompt: 'La droite passe par (0 ; 4) et (2 ; 10). Quel est son coefficient directeur ?', answer: { value: 3, tolerance: 0 }, explanation: '(10 − 4) / (2 − 0) = 3.', competency: 'Représentation graphique', points: 2 },
+      { type: 'SINGLE', prompt: 'L’ordonnée à l’origine de f(x) = −x + 7 vaut :', choices: ['−1', '7', '−7', '1'], answer: 1, explanation: 'b = 7.', competency: 'Vocabulaire', points: 1 },
+    ] },
+    { cs: csOf('PC'), course: 'Le circuit électrique', title: 'Loi d’Ohm', kind: 'PRACTICE', show: 'IMMEDIATE', questions: [
+      { type: 'NUMERIC', prompt: 'R = 220 Ω et I = 0,1 A. Calculez U (en volts).', answer: { value: 22, tolerance: 0.1 }, explanation: 'U = R × I = 220 × 0,1 = 22 V.', competency: 'Appliquer la loi d’Ohm' },
+      { type: 'SINGLE', prompt: 'L’ampèremètre se branche :', choices: ['en série', 'en dérivation'], answer: 0, explanation: 'Il mesure le courant qui le traverse : en série.', competency: 'Mesurer' },
+      { type: 'TRUE_FALSE', prompt: 'La tension se mesure en ampères.', answer: false, explanation: 'La tension se mesure en volts.', competency: 'Mesurer' },
+    ] },
+    { cs: csOf('FR'), course: 'Le récit', title: 'Point de vue et temps du récit', kind: 'SELF_EVAL', show: 'IMMEDIATE', questions: [
+      { type: 'SINGLE', prompt: '« Il savait qu’elle mentait, mais elle l’ignorait. » Quel point de vue ?', choices: ['Interne', 'Externe', 'Omniscient'], answer: 2, explanation: 'Le narrateur connaît les pensées des deux personnages.', competency: 'Le narrateur et le point de vue' },
+      { type: 'SINGLE', prompt: 'Quel temps décrit le décor ?', choices: ['Passé simple', 'Imparfait', 'Futur'], answer: 1, explanation: 'L’imparfait sert à la description.', competency: 'Les temps du récit' },
+    ] },
+  ];
+  for (const d of quizDefs) {
+    const course = courseDefs.find((c) => c.title === d.course) as { id?: string };
+    const [quiz] = await db.insert(S.quizzes).values({ classSubjectId: d.cs.id, courseId: course.id ?? null, title: d.title, kind: d.kind, status: 'PUBLISHED', createdBy: d.cs.teacherId,
+      settings: { maxAttempts: d.kind === 'ASSESSED' ? 2 : 0, timeLimitMin: d.kind === 'ASSESSED' ? 15 : 0, shuffleQuestions: true, showCorrection: d.show as 'IMMEDIATE', scoring: 'BEST', passPercent: 50,
+        closesAt: d.kind === 'ASSESSED' ? addDays(today, 6).toISOString() : null } }).returning();
+    const qs = await db.insert(S.quizQuestions).values(d.questions.map((q, i) => ({ quizId: quiz.id, position: i, type: q.type, prompt: q.prompt, choices: q.choices ?? (q.type === 'TRUE_FALSE' ? ['Vrai', 'Faux'] : []),
+      answer: q.answer, points: q.points ?? 1, explanation: q.explanation, competency: q.competency }))).returning();
+    // Copies des camarades (réponses justes avec une probabilité liée à leur niveau) ; Moussa n'a pas encore fait l'interrogation
+    for (const st of learners) {
+      if (d.kind === 'ASSESSED' && st.id === moussa.id) continue;
+      if (rand() < 0.25 && st.id !== moussa.id) continue;
+      const p = Math.min(0.95, (level.get(st.id) ?? 12) / 20 + 0.1);
+      const answers: Record<string, unknown> = {};
+      for (const q of qs) {
+        const ok = st.id === moussa.id ? q.position !== 2 : rand() < p;
+        answers[q.id] = ok ? q.answer : q.type === 'SINGLE' ? (Number(q.answer) + 1) % q.choices.length : q.type === 'TRUE_FALSE' ? !q.answer : q.type === 'NUMERIC' ? 0 : q.type === 'MULTIPLE' ? [1] : 'je ne sais pas';
+      }
+      const { gradeAttempt } = await import('../lib/learning.js');
+      const g = gradeAttempt(qs, answers);
+      const at = addDays(today, -Math.floor(rand() * 6) - 1);
+      await db.insert(S.quizAttempts).values({ quizId: quiz.id, studentId: st.id, startedAt: at, submittedAt: new Date(at.getTime() + 8 * 60_000), answers, score: g.score, maxScore: g.maxScore, details: g.details, questionOrder: qs.map((q) => q.id) });
+    }
+  }
+  // Progression de Moussa et auto-évaluations
+  await db.insert(S.lessonProgress).values([...lessonIds['Fonctions affines'].slice(0, 2), lessonIds['Le circuit électrique'][0], lessonIds['Le récit'][0]].map((l, i) => ({ lessonId: l, studentId: moussa.id, completedAt: addDays(today, -i) })));
+  await db.insert(S.selfAssessments).values([
+    { studentId: moussa.id, classSubjectId: csOf('MATH').id, competency: 'Fonctions affines', level: 2, createdAt: addDays(today, -6) },
+    { studentId: moussa.id, classSubjectId: csOf('MATH').id, competency: 'Fonctions affines', level: 3, note: 'Je sais tracer la droite.', createdAt: addDays(today, -1) },
+    { studentId: moussa.id, classSubjectId: csOf('MATH').id, competency: 'Sens de variation', level: 2 },
+    { studentId: moussa.id, classSubjectId: csOf('PC').id, competency: 'Appliquer la loi d’Ohm', level: 3 },
+    { studentId: moussa.id, classSubjectId: csOf('FR').id, competency: 'Le narrateur et le point de vue', level: 1, note: 'Je confonds externe et omniscient.' },
+  ]);
+
+  // ─── Paiement en ligne (démonstration) : simulateur + connecteurs Orange Money / Wave en bac à sable ───
+  const { encrypt } = await import('../lib/crypto.js');
+  const { newWebhookSecret } = await import('../lib/payments/service.js');
+  await db.insert(S.paymentGateways).values([
+    { schoolId: schoolA.id, connector: 'SIMULATOR', label: 'Paiement de démonstration', mode: 'sandbox', webhookSecret: newWebhookSecret(), lastTestOk: true, lastTestAt: addDays(today, -1), lastTestMessage: 'Simulateur opérationnel (aucun appel externe).',
+      settings: { methods: ['ORANGE_MONEY', 'MOOV_MONEY', 'WAVE', 'SAMA_MONEY'], position: 1, feePolicy: 'ABSORB', minAmount: 500, allowPartial: true, expiryMinutes: 30 } },
+    { schoolId: schoolA.id, connector: 'CINETPAY', label: 'CinetPay (cartes)', mode: 'sandbox', enabled: true, webhookSecret: newWebhookSecret(), credentialsEnc: encrypt(JSON.stringify({ apiKey: 'demo-cinetpay-key-0000', siteId: '105900' })),
+      settings: { methods: ['CARD'], position: 5, feePolicy: 'PASS', feePercent: 2.5, feeFixed: 100, minAmount: 1000 } },
+    { schoolId: schoolA.id, connector: 'ORANGE_MONEY', label: 'Orange Money Mali', mode: 'sandbox', enabled: false, webhookSecret: newWebhookSecret(), settings: { position: 2, options: { country: 'ml' } } },
+  ]);
+  const onlineDemo = [['ORANGE_MONEY', 75000, 'SUCCEEDED', 3], ['WAVE', 40000, 'SUCCEEDED', 2], ['MOOV_MONEY', 25000, 'FAILED', 2], ['ORANGE_MONEY', 50000, 'SUCCEEDED', 1], ['SAMA_MONEY', 15000, 'PENDING', 0]] as const;
+  const [gw] = await db.select().from(S.paymentGateways).where(eq(S.paymentGateways.connector, 'SIMULATOR'));
+  const payers = allStudents.filter((s) => s.key.startsWith('LPE:')).slice(3, 8).map((s) => s.st);
+  for (const [i, [method, amount, status, d]] of onlineDemo.entries()) {
+    const created = addDays(today, -d);
+    await db.insert(S.onlinePayments).values({ schoolId: schoolA.id, studentId: payers[i].id, gatewayId: gw.id, method, connector: 'SIMULATOR', reference: `KJDEMO${i}${Date.now().toString(36).toUpperCase()}`,
+      amount, total: amount, status, failureReason: status === 'FAILED' ? 'Solde insuffisant' : null, expiresAt: new Date(created.getTime() + 30 * 60_000), createdAt: created, completedAt: status === 'PENDING' ? null : created });
+  }
+
+  // ─── Canaux de communication : journal d'envoi de démonstration ───
+  await db.insert(S.channelConfigs).values([
+    { schoolId: schoolA.id, channel: 'SMS_MODEM', enabled: true, nodeId: null, configEnc: encrypt(JSON.stringify({ device: '/dev/kalanje-modem', baud: '115200' })), lastTestOk: true, lastTestAt: addDays(today, -1), lastTestMessage: 'Modem prêt — Huawei E3372, réseau Orange ML, signal 74 %' },
+    { schoolId: schoolA.id, channel: 'WHATSAPP', enabled: true, configEnc: encrypt(JSON.stringify({ phoneNumberId: '109876543210', accessToken: 'EAAG-demo-token-0000', templateName: 'kalanje_notification', templateLang: 'fr' })), lastTestOk: true, lastTestAt: addDays(today, -2), lastTestMessage: 'Numéro WhatsApp +223 20 22 33 44 (Lycée L’Excellence) connecté' },
+    { schoolId: null, channel: 'TELEGRAM', enabled: true, configEnc: encrypt(JSON.stringify({ botToken: '7000000000:AAdemo-token' })), settings: { botUsername: 'KalanjeBot' }, lastTestOk: true, lastTestAt: addDays(today, -3), lastTestMessage: 'Bot @KalanjeBot (Kalanjɛ) opérationnel' },
+  ]);
+  await db.insert(S.userChannels).values([{ userId: demoParent.id, channel: 'WHATSAPP', address: '+22376123456', verifiedAt: addDays(today, -10) }]);
+  const deliv = [['WHATSAPP', 'SENT', null], ['SMS_MODEM', 'SENT', null], ['SMS_HTTP', 'SENT', null], ['TELEGRAM', 'SENT', null], ['SMS_HTTP', 'FAILED', 'Fournisseur SMS : HTTP 503'], ['SMS_MODEM', 'SENT', null], ['WHATSAPP', 'SENT', null], ['SMS', 'SKIPPED', 'Plafond quotidien de SMS atteint']] as const;
+  const parentsA = await db.select({ id: S.users.id }).from(S.users).where(and(eq(S.users.schoolId, schoolA.id), eq(S.users.role, 'PARENT'))).limit(8);
+  await db.insert(S.messageDeliveries).values(deliv.map(([channel, status, error], i) => ({ schoolId: schoolA.id, userId: parentsA[i % parentsA.length].id, channel, status, error, nodeId: i === 1 || i === 5 ? 'edge-lpe-01' : 'central', createdAt: new Date(Date.now() - i * 3_600_000) })));
+
   log('✔ Données de démonstration créées');
   log('  Super-admin     : admin@kalanje.com / Admin@2026');
   log('  Direction (LPE) : direction@lycee-excellence.ml / Direction@2026');
   log(`  Enseignant      : ${teacherPhones[0]} / Prof@2026  (mathématiques, Lycée L’Excellence)`);
   log('  Parent (3 enfants, 2 écoles) : +22376123456 / Parent@2026');
+  log('  Élève (espace élève)         : moussa.traore / Eleve@2026');
   return { schoolA, schoolB, demoParent };
 }
 

@@ -233,7 +233,7 @@ academicsRouter.put('/report-comments', requireRole(...STAFF), async (req, res) 
 /** Bulletin PDF — accessible à l'administration, aux enseignants de la classe et aux parents de l'élève. */
 academicsRouter.get('/students/:id/report-card.pdf', async (req, res) => {
   const st = await assertStudentAccess(me(req), parse(zId, req.params.id));
-  const { periodId } = parse(z.object({ periodId: zId }), req.query);
+  const { periodId, lang } = parse(z.object({ periodId: zId, lang: z.enum(['fr', 'ar', 'bilingue']).optional() }), req.query);
   const rep = await computeStudentReport(st.id, periodId);
   if (!rep?.student) throw notFound('Aucun résultat pour cette période');
   const [school] = await db.select().from(schools).where(eq(schools.id, st.schoolId));
@@ -241,9 +241,11 @@ academicsRouter.get('/students/:id/report-card.pdf', async (req, res) => {
   const [p] = await db.select().from(periods).where(eq(periods.id, periodId));
   const att = await db.select().from(attendance).where(and(eq(attendance.studentId, st.id), gte(attendance.date, p.startDate), lte(attendance.date, p.endDate)));
   const brand = await documentBranding(st.schoolId);
-  sendPdf(res, `bulletin-${st.matricule}-${p.name.replace(/\s/g, '-')}.pdf`, (doc) => reportCardPdf(doc, {
-    brand,
-    school, yearLabel: year.label, report: rep, student: rep.student!, showRank: school.settings.showRank,
+  // Langue : choix explicite, sinon réglage de l'établissement (bilingue par défaut si l'arabe est activé)
+  const language = lang ?? school.settings.reportCardLanguage ?? (school.settings.languages?.includes('ar') ? 'bilingue' : 'fr');
+  sendPdf(res, `bulletin-${st.matricule}-${p.name.replace(/\s/g, '-')}${language === 'fr' ? '' : `-${language}`}.pdf`, (doc) => reportCardPdf(doc, {
+    brand, lang: language,
+    school: { ...school, nameAr: school.settings.nameAr ?? null }, yearLabel: year.label, report: rep, student: rep.student!, showRank: school.settings.showRank,
     attendance: {
       absences: att.filter((a) => a.type === 'ABSENCE').length,
       unjustified: att.filter((a) => a.type === 'ABSENCE' && a.justificationStatus !== 'ACCEPTED').length,

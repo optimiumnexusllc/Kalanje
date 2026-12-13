@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, Paperclip, Receipt } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, Paperclip, Receipt, Smartphone, Wallet } from 'lucide-react';
+import { PaymentReturn, PayOnlineDialog, type OnlinePayment } from '../components/PayOnline';
 import { api, cachedGet, openFile } from '../lib/api';
 import { useChildren } from '../lib/children';
 import { DAYS, fmtDate, fmtMoney, fmtNum, fmtSize, gradeColor, METHOD_LABEL, TYPE_LABEL } from '../lib/format';
@@ -285,11 +286,31 @@ export function FeesPage() {
   const toast = useToast();
   const { data, isLoading } = useQuery({ queryKey: ['fees', current?.id], queryFn: () => cachedGet<Fees>(`/parent/children/${current!.id}/fees`), enabled: !!current });
   const STATUS = { PAYE: <Badge tone="green">Payé</Badge>, EN_RETARD: <Badge tone="red">En retard</Badge>, PARTIEL: <Badge tone="amber">Partiel</Badge>, A_VENIR: <Badge>À venir</Badge> };
+  const qc = useQueryClient();
+  const [paying, setPaying] = useState(false);
+  const returned = new URLSearchParams(location.search).get('paiement');
+  const online = current?.school.modules?.onlinePayments !== false;
+  const recent = useQuery({ queryKey: ['online-payments', current?.id], queryFn: () => api.get<OnlinePayment[]>(`/parent/children/${current!.id}/online-payments`), enabled: !!current && online });
+  const pendingOps = (recent.data ?? []).filter((o) => o.status === 'PENDING' && o.checkoutUrl);
   return (
     <>
-      <Title>Frais de scolarité</Title>
+      <Title actions={online && data && data.balance > 0 ? <button className="btn-primary" onClick={() => setPaying(true)}><Wallet className="size-4" />Payer en ligne</button> : undefined}>Frais de scolarité</Title>
+      {returned && <PaymentReturn reference={returned} onSettled={() => { qc.invalidateQueries({ queryKey: ['fees'] }); qc.invalidateQueries({ queryKey: ['online-payments'] }); }} />}
+      {current && <PayOnlineDialog open={paying} onClose={() => setPaying(false)} childId={current.id} childName={current.firstName} />}
       {isLoading || !data ? <Spinner /> : (
         <>
+          {online && data.balance > 0 && (
+            <button onClick={() => setPaying(true)} className="mb-4 flex w-full items-center gap-4 rounded-2xl bg-gradient-to-r from-brand-700 to-brand-500 p-4 text-left text-white shadow-sm">
+              <span className="grid size-11 place-items-center rounded-xl bg-white/15"><Smartphone className="size-6" /></span>
+              <span className="flex-1"><span className="block font-semibold">Réglez depuis votre téléphone</span><span className="text-sm text-white/80">Orange Money · Moov Money · Wave · carte — reçu immédiat</span></span>
+              <span className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-brand-800">Payer</span>
+            </button>
+          )}
+          {pendingOps.map((o) => (
+            <div key={o.id} className="card mb-3 flex items-center gap-3 p-4 text-sm"><span className="size-2 animate-pulse rounded-full bg-amber-500" />
+              <span className="flex-1">Paiement de {fmtMoney(o.total)} en attente de confirmation <span className="font-mono text-xs text-slate-500">({o.reference})</span></span>
+              <a className="btn-secondary px-3 py-1 text-xs" href={o.checkoutUrl!}>Reprendre</a></div>
+          ))}
           <div className="card mb-4 p-5">
             <div className="flex items-end justify-between">
               <div><div className="text-xs uppercase text-slate-500">Reste à payer</div><div className={`text-3xl font-bold ${data.overdue ? 'text-red-600' : 'text-slate-900'}`}>{fmtMoney(Math.max(data.balance, 0), data.currency)}</div></div>

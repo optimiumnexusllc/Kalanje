@@ -44,6 +44,29 @@ export async function studentBalance(studentId: string) {
   };
 }
 
+/** Prochain numéro de reçu, sérialisé par établissement et préfixé par le nœud (deux instances hors connexion ne peuvent pas se chevaucher). */
+export async function allocateReceiptNumber(sid: string) {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt:${sid}`}))`);
+  const prefix = config.nodeId === 'central' ? 'C' : config.nodeId.replace(/-/g, '').slice(0, 4).toUpperCase();
+  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(nullif(split_part(${payments.receiptNumber}, '-', 3), '')::int), 0)` }).from(payments)
+    .where(and(eq(payments.schoolId, sid), sql`${payments.receiptNumber} ~ ${`^R[0-9]{4}-${prefix}-[0-9]+$`}`));
+  return `R${new Date().getFullYear()}-${prefix}-${String(n + 1).padStart(6, '0')}`;
+}
+
+type NewPayment = Omit<typeof payments.$inferInsert, 'receiptNumber'>;
+/** Enregistre un paiement (guichet ou en ligne), émet le reçu et prévient les responsables de l'élève. */
+export async function recordPayment(v: NewPayment, st: { id: string; firstName: string }) {
+  const receiptNumber = await allocateReceiptNumber(v.schoolId);
+  const [p] = await db.insert(payments).values({ ...v, receiptNumber }).returning();
+  const bal = await studentBalance(st.id);
+  const links = await guardiansOf([st.id]);
+  const how = v.method === 'MOBILE_MONEY' && v.operator ? ` via ${v.operator.replace('_', ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}` : '';
+  await notify(links.map((l) => ({ userId: l.parentId, studentId: st.id, type: 'PAYMENT' as const, sms: true,
+    title: `Paiement reçu — ${st.firstName}`, body: `${money(p.amount, bal.currency)} reçus${how} (reçu ${receiptNumber}). Reste à payer : ${money(Math.max(bal.balance, 0), bal.currency)}.`,
+    data: { paymentId: p.id } })));
+  return { payment: p, balance: bal.balance };
+}
+
 const zFee = z.object({ yearId: zId, classId: zId.nullable().optional(), label: z.string().min(2), amount: z.number().int().positive(), dueDate: zDate });
 
 /** L'année et la classe d'un frais doivent appartenir à l'établissement (et la classe à cette année). */
@@ -131,21 +154,9 @@ feesRouter.post('/payments', requireRole(...ADMINS), async (req, res) => {
     const [fee] = await db.select().from(feeItems).where(and(eq(feeItems.id, body.feeItemId), eq(feeItems.schoolId, sid)));
     if (!fee || (fee.classId && fee.classId !== st.classId)) throw badRequest('Ce frais ne concerne pas cet élève');
   }
-  // Numérotation sérialisée par établissement et par nœud (verrou levé à la fin de la transaction)
-  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt:${sid}`}))`);
-  // Préfixe du nœud : deux instances hors connexion ne peuvent pas produire le même numéro de reçu
-  const prefix = config.nodeId === 'central' ? 'C' : config.nodeId.replace(/-/g, '').slice(0, 4).toUpperCase();
-  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(nullif(split_part(${payments.receiptNumber}, '-', 3), '')::int), 0)` }).from(payments)
-    .where(and(eq(payments.schoolId, sid), sql`${payments.receiptNumber} ~ ${`^R[0-9]{4}-${prefix}-[0-9]+$`}`));
-  const receiptNumber = `R${new Date().getFullYear()}-${prefix}-${String(n + 1).padStart(6, '0')}`;
-  const [p] = await db.insert(payments).values({ ...body, schoolId: sid, receiptNumber, recordedBy: me(req).id }).returning();
-  const bal = await studentBalance(st.id);
-  const links = await guardiansOf([st.id]);
-  await notify(links.map((l) => ({ userId: l.parentId, studentId: st.id, type: 'PAYMENT' as const, sms: true,
-    title: `Paiement reçu — ${st.firstName}`, body: `${money(p.amount, bal.currency)} reçus (reçu ${receiptNumber}). Reste à payer : ${money(Math.max(bal.balance, 0), bal.currency)}.`,
-    data: { paymentId: p.id } })));
+  const { payment: p, balance } = await recordPayment({ ...body, schoolId: sid, recordedBy: me(req).id }, st);
   await audit(req, { action: 'CREATE', entity: 'payment', entityId: p.id, after: p });
-  res.status(201).json({ ...p, balance: bal.balance });
+  res.status(201).json({ ...p, balance });
 });
 
 feesRouter.get('/payments/:id/receipt.pdf', async (req, res) => {
@@ -156,7 +167,7 @@ feesRouter.get('/payments/:id/receipt.pdf', async (req, res) => {
   const [cls] = st.classId ? await db.select().from(classes).where(eq(classes.id, st.classId)) : [];
   const [fee] = p.feeItemId ? await db.select().from(feeItems).where(eq(feeItems.id, p.feeItemId)) : [];
   const bal = await studentBalance(st.id);
-  const methods = { ESPECES: 'Espèces', MOBILE_MONEY: 'Mobile money', VIREMENT: 'Virement', AUTRE: 'Autre' };
+  const methods = { ESPECES: 'Espèces', MOBILE_MONEY: 'Mobile money', VIREMENT: 'Virement', CARTE: 'Carte bancaire', AUTRE: 'Autre' };
   const brand = await documentBranding(p.schoolId);
   sendPdf(res, `recu-${p.receiptNumber}.pdf`, (doc) => receiptPdf(doc, {
     brand,

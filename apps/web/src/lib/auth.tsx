@@ -10,7 +10,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(getSession()?.user ?? null);
   useEffect(() => onSessionChange(() => setUser(getSession()?.user ?? null)), []);
   const accept = (r: { accessToken: string; refreshToken: string; user: SessionUser }) => {
-    if (r.user.role !== 'PARENT') throw new Error('Cet espace est réservé aux parents. Le personnel utilise la console d’administration.');
+    if (r.user.role !== 'PARENT' && r.user.role !== 'STUDENT') throw new Error('Cet espace est réservé aux familles et aux élèves. Le personnel utilise la console d’administration.');
     setSession(r);
     return r.user;
   };

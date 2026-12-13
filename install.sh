@@ -37,7 +37,7 @@ HISTORY_FILE="$STATE_DIR/history.log"
 # ─── Options ───
 MODE=""; DIR="/opt/kalanje"; DIR_SET=0; REF=""; SOURCE=""; CHANNEL=""; AUTO_UPDATE=""; IN_PLACE=0; PREV_COMMIT=""
 DOMAIN=""; ACME_EMAIL=""; ADMIN_EMAIL=""; TLS="acme"
-CENTRAL=""; CODE=""; EDGE_IP=""; EDGE_HOST="kalanje.ecole"
+CENTRAL=""; CODE=""; EDGE_IP=""; EDGE_HOST="kalanje.ecole"; MODEM=""
 IMAGES="auto"; IMAGES_SET=0; REGISTRY="ghcr.io/optimiumnexusllc"
 HARDEN=0; SSH_USER=""; SSH_PORT="22"
 YES=0; DRY_RUN=0; SKIP_DNS=0; NO_SYSTEMD=0
@@ -67,6 +67,7 @@ Instance locale
   --central URL         URL de l'API du serveur central (ex. https://api.kalanje.com)
   --code KJ-…           Code d'enrôlement (console › Synchronisation › Enrôler)
   --ip IP               IP fixe du serveur sur le réseau de l'école (détectée sinon)
+  --modem PORT          Modem GSM / clé 3G (ex. /dev/ttyUSB0) : SMS aux familles pendant une coupure d’Internet (détecté sinon)
   --host NOM            Nom local (défaut : kalanje.ecole)
 
 Commun
@@ -124,7 +125,7 @@ parse_args() {
     case "$1" in
       --domain) DOMAIN="${2,,}"; shift ;; --email) ACME_EMAIL="$2"; shift ;; --admin) ADMIN_EMAIL="${2,,}"; shift ;;
       --tls) TLS="$2"; TLS_SET=1; shift ;; --central) CENTRAL="${2%/}"; shift ;; --code) CODE="${2^^}"; shift ;;
-      --ip) EDGE_IP="$2"; shift ;; --host) EDGE_HOST="$2"; shift ;; --dir) DIR="$2"; DIR_SET=1; shift ;; --ref) REF="$2"; shift ;; --channel) CHANNEL="$2"; shift ;;
+      --ip) EDGE_IP="$2"; shift ;; --modem) MODEM="$2"; shift ;; --host) EDGE_HOST="$2"; shift ;; --dir) DIR="$2"; DIR_SET=1; shift ;; --ref) REF="$2"; shift ;; --channel) CHANNEL="$2"; shift ;;
       --auto-update) AUTO_UPDATE=1 ;; --no-auto-update) AUTO_UPDATE=0 ;;
       --source) SOURCE="$2"; shift ;; --images) IMAGES="$2"; IMAGES_SET=1; shift ;; --registry) REGISTRY="$2"; shift ;;
       --harden) HARDEN=1 ;; --ssh-user) SSH_USER="$2"; shift ;; --ssh-port) SSH_PORT="$2"; shift ;;
@@ -285,7 +286,27 @@ preflight() {
     if [[ -z "$EDGE_IP" ]]; then EDGE_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if ($i=="src") print $(i+1)}' | head -1); fi
     [[ "$EDGE_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Adresse IP locale introuvable : précisez --ip"
     ok "Adresse sur le réseau de l'école : $EDGE_IP (à fixer dans le routeur : réservation DHCP)"
+    detect_modem
     COMPOSE_FILE="docker-compose.edge.yml"
+  fi
+}
+
+# Modem GSM / clé 3G pour prévenir les familles par SMS pendant une coupure d'Internet
+detect_modem() {
+  [[ -n "$MODEM" ]] || MODEM="$(get_env KALANJE_MODEM_DEVICE)"
+  if [[ -z "$MODEM" ]]; then
+    local c
+    for c in /dev/serial/by-id/*; do
+      [[ -e "$c" ]] || continue
+      if [[ "$c" =~ (Huawei|HUAWEI|ZTE|SIMCOM|SimTech|Quectel|Sierra|modem|Modem|GSM) ]]; then MODEM="$c"; break; fi
+    done
+    [[ -n "$MODEM" ]] || for c in /dev/ttyUSB0 /dev/ttyACM0; do [[ -e "$c" ]] && { MODEM="$c"; break; }; done
+  fi
+  if [[ -n "$MODEM" ]]; then
+    [[ -e "$MODEM" ]] || die "Modem introuvable : $MODEM"
+    ok "Modem GSM : $MODEM (dans la console : Canaux de communication › Modem GSM local › /dev/kalanje-modem)"
+  else
+    info "Aucun modem GSM détecté (facultatif : --modem /dev/ttyUSB0 pour les SMS hors connexion)"
   fi
 }
 
@@ -418,6 +439,7 @@ configure() {
     [[ -n "$(get_env SMS_PROVIDER)" ]] || { set_env SMS_PROVIDER console; warn "Aucune passerelle SMS : les SMS sont journalisés, pas envoyés (option --sms-url)"; }
   else
     set_env EDGE_IP "$EDGE_IP"; set_env EDGE_HOST "$EDGE_HOST"; set_env CENTRAL_URL "$CENTRAL"
+    [[ -z "$MODEM" ]] || set_env KALANJE_MODEM_DEVICE "$MODEM"
     if [[ -n "$CODE" ]]; then enroll; else ok "Instance déjà enrôlée ($(get_env NODE_ID))"; fi
   fi
   ok "Fichier $DIR/.env (droits 600, jamais affiché)"

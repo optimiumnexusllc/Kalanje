@@ -311,7 +311,7 @@ lifeRouter.post('/notifications/:id/read', async (req, res) => {
 });
 
 // ─── Fichiers joints ────────────────────────────────────────────
-const OWNER_TYPES = ['homework', 'resource', 'announcement', 'attendance', 'student'] as const;
+const OWNER_TYPES = ['homework', 'resource', 'announcement', 'attendance', 'student', 'lesson'] as const;
 
 /** Vérifie le droit d'écrire (write) ou de lire un fichier rattaché à un objet. Renvoie l'établissement. */
 async function checkOwner(u: AuthUser, ownerType: string, ownerId: string, write: boolean): Promise<string> {
@@ -323,12 +323,23 @@ async function checkOwner(u: AuthUser, ownerType: string, ownerId: string, write
         : await db.select({ cs: resources.classSubjectId, publishAt: resources.publishAt }).from(resources).where(eq(resources.id, ownerId));
       if (!o) throw notFound();
       // Ressource programmée (corrigé, sujet d'examen) : invisible des familles avant sa date de publication
-      if (u.role === 'PARENT' && o.publishAt && new Date(o.publishAt) > new Date()) throw notFound();
+      if ((u.role === 'PARENT' || u.role === 'STUDENT') && o.publishAt && new Date(o.publishAt) > new Date()) throw notFound();
       const [cs] = await db.select().from(classSubjects).where(eq(classSubjects.id, o.cs));
       if (write) return (await assertClassSubjectWrite(u, o.cs)).cls.schoolId;
       return (await assertClassAccess(u, cs.classId)).schoolId;
     }
+    case 'lesson': {
+      // Pièce jointe d'une leçon (espace élève) : l'enseignant de la matière écrit, la classe lit une fois le cours publié
+      const [l] = await db.select({ l: schema.courseLessons, c: schema.courses }).from(schema.courseLessons)
+        .innerJoin(schema.courses, eq(schema.courses.id, schema.courseLessons.courseId)).where(eq(schema.courseLessons.id, ownerId));
+      if (!l) throw notFound();
+      if (write) return (await assertClassSubjectWrite(u, l.c.classSubjectId)).cls.schoolId;
+      if (u.role === 'STUDENT' && (l.c.status !== 'PUBLISHED' || !l.l.published || (l.c.publishAt && l.c.publishAt > new Date()))) throw notFound();
+      const [cs] = await db.select().from(classSubjects).where(eq(classSubjects.id, l.c.classSubjectId));
+      return (await assertClassAccess(u, cs.classId)).schoolId;
+    }
     case 'announcement': {
+      if (u.role === 'STUDENT') throw forbidden();
       const [a] = await db.select().from(announcements).where(eq(announcements.id, ownerId));
       if (!a) throw notFound();
       if (write && u.role === 'PARENT') throw forbidden();
@@ -345,6 +356,7 @@ async function checkOwner(u: AuthUser, ownerType: string, ownerId: string, write
     }
     case 'student': {
       if (write && !['SCHOOL_ADMIN', 'SUPER_ADMIN'].includes(u.role)) throw forbidden();
+      if (u.role === 'STUDENT') throw forbidden();
       return (await assertStudentAccess(u, ownerId)).schoolId;
     }
     default:

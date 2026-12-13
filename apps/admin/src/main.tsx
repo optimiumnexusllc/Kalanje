@@ -4,6 +4,9 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from '
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './index.css';
 import { BrandProvider } from './lib/brand';
+const PaymentsOnlinePage = lazy(() => import('./pages/PaymentsOnline').then((m) => ({ default: m.PaymentsOnlinePage })));
+const ChannelsPage = lazy(() => import('./pages/Channels').then((m) => ({ default: m.ChannelsPage })));
+const LearningPage = lazy(() => import('./pages/Learning').then((m) => ({ default: m.LearningPage })));
 const BrandingStudioPage = lazy(() => import('./pages/Branding').then((m) => ({ default: m.BrandingStudioPage })));
 import { AuthProvider, isAdmin, useAuth } from './lib/auth';
 import { ErrorBoundary, ToastProvider } from './components/ui';
@@ -58,6 +61,9 @@ function App() {
         <Route path="parents/:id" element={<Protected admin><ParentDetailRoute /></Protected>} />
         <Route path="personnel" element={<Protected admin><StaffPage /></Protected>} />
         <Route path="frais" element={<Protected admin><FeesPage /></Protected>} />
+        <Route path="paiement-en-ligne" element={<Protected admin><Suspense fallback={null}><PaymentsOnlinePage /></Suspense></Protected>} />
+        <Route path="canaux" element={<Protected admin><Suspense fallback={null}><ChannelsPage /></Suspense></Protected>} />
+        <Route path="espace-eleve" element={<Suspense fallback={null}><LearningPage /></Suspense>} />
         <Route path="audit" element={<Protected admin><AuditPage /></Protected>} />
         <Route path="parametres" element={<Protected admin><SettingsPage /></Protected>} />
         <Route path="personnalisation" element={<Protected admin><Suspense fallback={null}><BrandingStudioPage /></Suspense></Protected>} />

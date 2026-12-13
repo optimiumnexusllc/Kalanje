@@ -34,14 +34,16 @@ const perAccount = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 
 const normalizeIdentifier = (s: string) => (s.includes('@') ? s.trim().toLowerCase() : s.replace(/[\s.-]/g, ''));
 const findByIdentifier = async (identifier: string) => {
   const id = normalizeIdentifier(identifier);
-  const [u] = await adminDb.select().from(users).where(or(eq(users.email, id), eq(users.phone, id)));
+  // Identifiant : e-mail, téléphone, ou nom d'utilisateur des comptes élèves (souvent le matricule)
+  const uname = identifier.trim().toLowerCase();
+  const [u] = await adminDb.select().from(users).where(or(eq(users.email, id), eq(users.phone, id), sql`lower(${users.username}) = ${uname}`));
   return u;
 };
 
 type User = typeof users.$inferSelect;
 export function publicUser(u: User, school?: { id: string; name: string; slug: string; type: string } | null) {
   return {
-    id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, phone: u.phone, email: u.email,
+    id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, phone: u.phone, email: u.email, username: u.username, studentId: u.studentId,
     schoolId: u.schoolId, school: school ?? null, mustChangePassword: u.mustChangePassword, notifyPrefs: u.notifyPrefs, locale: u.locale,
     mfaEnabled: u.mfaEnabled, mfaSetupRequired: config.mfaRequiredRoles.includes(u.role) && !u.mfaEnabled,
   };
@@ -184,7 +186,7 @@ authRouter.post('/reset-password', limiter, perAccount, async (req, res) => {
 
 authRouter.patch('/me/preferences', authenticate, async (req, res) => {
   const body = parse(z.object({
-    notifyPrefs: z.object({ push: z.boolean(), sms: z.boolean(), email: z.boolean() }).optional(),
+    notifyPrefs: z.object({ push: z.boolean(), sms: z.boolean(), email: z.boolean(), whatsapp: z.boolean().optional(), telegram: z.boolean().optional(), signal: z.boolean().optional() }).optional(),
     pushToken: z.string().regex(/^(ExponentPushToken|ExpoPushToken)\[[\w-]+\]$/).max(300).nullable().optional(),
     locale: z.enum(['fr', 'ar', 'bm', 'en']).optional(),
   }), req.body);

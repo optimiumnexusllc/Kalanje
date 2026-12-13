@@ -50,6 +50,20 @@
       "when": 1797300100000,
       "tag": "0006_edge_enrollment",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797400000007,
+      "tag": "0007_student_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797400000008,
+      "tag": "0008_payments_channels_learning",
+      "breakpoints": true
     }
   ]
 }
